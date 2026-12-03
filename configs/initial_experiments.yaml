@@ -5,6 +5,7 @@ execution_stage: functional_smoke_then_benchmark
 quality_claims_from_smoke: false
 records:
 - id: BASE-D12
+  parent: null
   purpose: compute_reference
   physical_blocks: 12
   expected_mean_executed_blocks: 12
@@ -25,6 +26,7 @@ records:
       candidate_depths:
       - 1
 - id: BASE-D8
+  parent: BASE-D12
   purpose: parameter_reference
   physical_blocks: 8
   expected_mean_executed_blocks: 8
@@ -45,6 +47,7 @@ records:
       candidate_depths:
       - 1
 - id: LOOP-U2
+  parent: BASE-D8
   purpose: shared_core_reference
   physical_blocks: 8
   expected_mean_executed_blocks: 12
@@ -73,6 +76,7 @@ records:
       - 6
       - 8
 - id: LOOP-S2
+  parent: LOOP-U2
   purpose: native_scaled_reference
   inference_scale_policies:
   - fixed_0p5
@@ -105,6 +109,7 @@ records:
       - 6
       - 8
 - id: LOOP-VR
+  parent: LOOP-S2
   purpose: training_support_by_parameterization
   inference_scale_policies:
   - inv_total_rounds
@@ -138,6 +143,7 @@ records:
       - 6
       - 8
 - id: LOOP-VH
+  parent: LOOP-S2
   purpose: training_support_by_parameterization
   inference_scale_policies:
   - fixed_0p5

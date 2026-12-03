@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LoopDiT-Lab — Principled Research Telemetry</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="container masthead-inner">
+      <div class="masthead-left">
+        <span class="kicker">LOOPDIT-LAB // RESEARCH INFRASTRUCTURE</span>
+        <h1 class="site-title">Looped Diffusion Transformers</h1>
+        <p class="site-subtitle" id="site-tagline">
+          Principled iso-compute, iso-parameter, and test-time depth extrapolation telemetry under <code>repa_sit_linear_v1</code>.
+        </p>
+      </div>
+      <div class="masthead-right">
+        <div class="meta-pills">
+          <span class="pill pill-mono" id="protocol-pill">repa_sit_linear_v1</span>
+          <span class="pill pill-pass" id="gates-pill">26/26 CPU GATES</span>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme">
+            <span class="theme-dot"></span>
+            <span id="theme-label">Dark Lab</span>
+          </button>
+        </div>
+        <div class="timestamp-line">
+          <span>Data bundle:</span>
+          <code id="generated-at">—</code>
+          <span>·</span>
+          <a id="repo-link" href="https://github.com/YihDu/LoopDiT-Lab" target="_blank" rel="noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- 01. Protocol & Provenance Strip -->
+    <section class="section" id="overview">
+      <div class="section-header">
+        <span class="section-index">01</span>
+        <div>
+          <h2>Research Setting &amp; Verification Gates</h2>
+          <p class="section-desc">Locked data protocol, upstream provenance, and CPU numerical parity checks verified before any GPU budget is spent.</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <details class="gates-drawer" open>
+        <summary>
+          <span>Equivalence &amp; Correctness Gates</span>
+          <span class="summary-meta" id="gates-summary">9 suites · CPU verified</span>
+        </summary>
+        <div class="gates-grid" id="gates-grid"></div>
+      </details>
+    </section>
+
+    <!-- 02. Lineage & Pre-Flight Budget Comparator -->
+    <section class="section" id="comparator">
+      <div class="section-header">
+        <span class="section-index">02</span>
+        <div>
+          <h2>Experiment Lineage &amp; Pre-Flight Budget Comparator</h2>
+          <p class="section-desc">
+            Every arm declares its parent and exact parameter/compute deltas. Analytical parity within <code>±5%</code> is a necessary condition for fair comparison—never a quality claim.
+          </p>
+        </div>
+      </div>
+
+      <div class="split-panel">
+        <div class="panel lineage-panel">
+          <div class="panel-head">
+            <h3>Experiment Lineage</h3>
+            <span class="panel-hint">Click to assign Ref / Cand</span>
+          </div>
+          <div class="lineage-list" id="lineage-list"></div>
+          <div class="contracts-strip" id="contracts-strip"></div>
+        </div>
+
+        <div class="panel compare-panel">
+          <div class="panel-head compare-controls">
+            <div class="select-group">
+              <label for="ref-select">Reference</label>
+              <select id="ref-select"></select>
+            </div>
+            <span class="vs-badge">vs</span>
+            <div class="select-group">
+              <label for="cand-select">Candidate</label>
+              <select id="cand-select"></select>
+            </div>
+            <button id="swap-btn" class="icon-btn" type="button" title="Swap reference and candidate">⇄</button>
+          </div>
+
+          <div class="budget-bars" id="budget-bars"></div>
+
+          <div class="diff-block">
+            <div class="diff-head">
+              <h4>Effective Config Diff</h4>
+              <span class="diff-count" id="diff-count">0 fields</span>
+            </div>
+            <div class="diff-table-wrap">
+              <table class="diff-table">
+                <thead>
+                  <tr>
+                    <th>Config Path</th>
+                    <th>Reference</th>
+                    <th>Candidate</th>
+                  </tr>
+                </thead>
+                <tbody id="diff-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03. Analytical & Measured Scaling Charts -->
+    <section class="section" id="scaling">
+      <div class="section-header">
+        <span class="section-index">03</span>
+        <div>
+          <h2>Compute Scaling &amp; Depth Extrapolation</h2>
+          <p class="section-desc">
+            Pre-flight analytical compute landscape across the 6 initial arms. Automatically upgrades to measured FID / sFID / paired denoising trajectories as GPU runs land in <code>docs/studies/</code>.
+          </p>
+        </div>
+      </div>
+
+      <div class="chart-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="compute-frontier" type="button">Iso-Compute &amp; Iso-Param Map</button>
+        <button class="tab-btn" data-tab="depth-extrap" type="button">Test-Time Depth K=1..8</button>
+        <button class="tab-btn" data-tab="noise-probe" type="button">Noise-Bin Paired Probe</button>
+      </div>
+
+      <div class="panel chart-panel">
+        <div class="chart-meta-bar">
+          <span class="chart-title" id="chart-title">Unique Parameters vs. Training FLOPs per Update</span>
+          <span class="status-tag" id="chart-status">Pre-Flight Analytical · Awaiting GPU Runs</span>
+        </div>
+        <div class="chart-stage" id="chart-stage"></div>
+        <div class="chart-footnote" id="chart-footnote"></div>
+      </div>
+    </section>
+
+    <!-- 04. Open Study Ledger & Sample Gallery -->
+    <section class="section" id="ledger">
+      <div class="section-header">
+        <span class="section-index">04</span>
+        <div>
+          <h2>Repo-Native Study Ledger &amp; Sample Gallery</h2>
+          <p class="section-desc">
+            Versioned in <code>docs/studies/</code> (no GitHub Issue clutter). Every study pre-registers its arms, controlled variables, and decision rules; failed and negative runs remain permanently recorded.
+          </p>
+        </div>
+      </div>
+
+      <div class="studies-grid" id="studies-grid"></div>
+
+      <div class="panel gallery-panel">
+        <div class="panel-head">
+          <h3>Matched-Seed Sample Gallery</h3>
+          <span class="panel-hint">Deterministic per-sample_id comparison across K ∈ {1, 2, 4, 8}</span>
+        </div>
+        <div class="gallery-empty" id="gallery-stage">
+          <div class="empty-grid-preview">
+            <div class="empty-tile"><span>K=1</span><small>sample_id=000</small></div>
+            <div class="empty-tile"><span>K=2</span><small>sample_id=000</small></div>
+            <div class="empty-tile"><span>K=4</span><small>sample_id=000</small></div>
+            <div class="empty-tile"><span>K=8</span><small>sample_id=000</small></div>
+          </div>
+          <p>
+            No decoded GPU samples exported yet. Once checkpoints are evaluated with
+            <code>generate.py --decode-vae --save-npz</code>, matched-noise visual strips will populate here automatically.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>LoopDiT-Lab · MIT License · Core SiT/sampler adapted from <code>sihyun-yu/REPA@67f71450</code></span>
+      <span>Private deployment ready: Cloudflare Pages + Zero Trust Access</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

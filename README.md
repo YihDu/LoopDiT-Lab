@@ -48,11 +48,15 @@ LoopDiT-Lab/
 ├── scripts/
 │   ├── audit_assets.py         # Dataset/VAE/ADM provenance & split-disjointness audit
 │   ├── compile_experiments.py  # Compiles registry -> configs/compiled & JSONL
+│   ├── compare_configs.py      # Pre-flight CPU budget comparator & effective diff
+│   ├── lineage.py              # Experiment lineage tree printer & exporter
+│   ├── guard.py                # Protected-path & repository hygiene guard
+│   ├── export_site_data.py     # Builds static dashboard bundle (docs/site/data/dashboard.json)
 │   ├── benchmark_throughput.py # Measures GPU train/gen throughput -> docs/THROUGHPUT.csv
 │   ├── estimate_budget.py      # Computes training vs. eval GPU-hours from THROUGHPUT.csv
 │   └── aggregate_results.py    # Aggregates evaluation outputs across runs
-├── tests/                      # 26 CPU equivalence, gradient, resume, eval & DDP tests
-├── docs/                       # Upstream lock, infra status & equivalence report
+├── tests/                      # 29 CPU equivalence, gradient, resume, eval & governance tests
+├── docs/                       # Upstream lock, studies ledger, static dashboard & deploy guide
 ├── train.py                    # Unified single-GPU / DDP training entrypoint
 ├── generate.py                 # Standalone deterministic evaluation & sampling worker
 └── samplers.py                 # Euler ODE, Heun ODE, and Euler-Maruyama SDE samplers

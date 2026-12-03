@@ -1,0 +1,3535 @@
+{
+  "schema_version": "loopdit_dashboard_v1",
+  "generated_at_utc": "2026-12-03T03:24:45.814088+00:00",
+  "project": {
+    "name": "LoopDiT-Lab",
+    "tagline": "Principled Research Infrastructure for Looped Diffusion Transformers",
+    "protocol": "repa_sit_linear_v1",
+    "upstream": "sihyun-yu/REPA@67f71450 (MIT)",
+    "repo_url": "https://github.com/YihDu/LoopDiT-Lab"
+  },
+  "assets": {
+    "audit_timestamp_utc": "2026-12-03T03:13:57.597565+00:00",
+    "data_protocol": {
+      "dataset": "imagenet1k",
+      "resolution": 256,
+      "cache_kind": "sampled_latent",
+      "cache_encoding_detail": "sd_vae_ft_ema_posterior_mode_scaled_bf16",
+      "stored_shape": [
+        4,
+        32,
+        32
+      ],
+      "latent_shape": [
+        4,
+        32,
+        32
+      ],
+      "moments_layout": null,
+      "cache_is_scaled": true,
+      "latent_scale": 0.18215,
+      "crop_version": "adm_center_crop_arr_256",
+      "augmentation": "canonical",
+      "vae_repo": "stabilityai/sd-vae-ft-ema",
+      "vae_revision": "32db726da04f06c1",
+      "vae_local_path": "/data/dyh/loopdit/models/stabilityai--sd-vae-ft-ema",
+      "note": "Existing 5-shard train cache stores 4-channel posterior mode * 0.18215 in bfloat16 (keys: latents, class_idx). Do NOT feed to REPA 8-channel moments sampler and do NOT multiply by 0.18215 again."
+    },
+    "train_samples": 1281167,
+    "train_shards": 5,
+    "val_samples": 1024,
+    "cal_samples": 2048,
+    "val_cal_disjoint": true,
+    "vae_sha256": "32db726da04f06c1b6b14c0043ce115cc87a501482945c5add89a40d838fcb46",
+    "adm_evaluation": {
+      "reference_stats": {
+        "local_path": "/data/dyh/loopdit/eval/VIRTUAL_imagenet256_labeled.npz",
+        "exists": false,
+        "size_bytes": null,
+        "sha256": null,
+        "keys": null
+      },
+      "evaluator": {
+        "local_path": "/data/dyh/loopdit/eval/adm_evaluator.py",
+        "exists": true,
+        "upstream_repo": "openai/guided-diffusion",
+        "pinned_commit": "22e0df8183507e13a7813f8d38d51b072ca1e67c",
+        "sha256": "c8f10ab1406c45d105d7f5b347e5be06c118bd2ddef1c54789c263ebae7f1ca7"
+      }
+    },
+    "unresolved_items": [
+      "ADM reference stats npz path and sha256 (required before FID-5K/50K)"
+    ]
+  },
+  "verification_gates": [
+    {
+      "id": "p0_repa_fixes",
+      "label": "P0 SiT-S Dim & Teacher-Off RNG",
+      "file": "tests/test_p0_repa_fixes.py",
+      "status": "pass"
+    },
+    {
+      "id": "config_registry",
+      "label": "Schema & 6-Config Registry",
+      "file": "tests/test_config_registry.py",
+      "status": "pass"
+    },
+    {
+      "id": "dense_r1_parity",
+      "label": "Dense & R=1 (\u03b1=1, 0.5) Parity",
+      "file": "tests/test_dense_and_r1_parity.py",
+      "status": "pass"
+    },
+    {
+      "id": "shared_grad",
+      "label": "Shared Core Grad & Scale Scopes",
+      "file": "tests/test_shared_gradient.py",
+      "status": "pass"
+    },
+    {
+      "id": "loop_plan_prefix",
+      "label": "Prefix vs Full Rollout Guardrails",
+      "file": "tests/test_loop_plan_prefix.py",
+      "status": "pass"
+    },
+    {
+      "id": "objective_sampler",
+      "label": "Linear FM Oracle & Shard-Invariant ODE/SDE",
+      "file": "tests/test_objective_sampler.py",
+      "status": "pass"
+    },
+    {
+      "id": "resume_ddp",
+      "label": "Exact Resume (grad_accum) & 2-Rank DDP",
+      "file": "tests/test_checkpoint_resume.py",
+      "status": "pass"
+    },
+    {
+      "id": "cost_cache",
+      "label": "CostLedger Oracle & Latent Cache Parity",
+      "file": "tests/test_cost_and_cache.py",
+      "status": "pass"
+    },
+    {
+      "id": "eval_budget",
+      "label": "VAE Decode, ADM NPZ, FID/PR & Budget CLI",
+      "file": "tests/test_eval_metrics_and_budget.py",
+      "status": "pass"
+    }
+  ],
+  "comparison_contracts": [
+    {
+      "id": "native_compute",
+      "arms": [
+        "BASE-D12",
+        "LOOP-U2",
+        "LOOP-S2",
+        "LOOP-VR",
+        "LOOP-VH"
+      ],
+      "matched": [
+        "data_protocol",
+        "width",
+        "prediction",
+        "expected_executed_blocks"
+      ],
+      "separately_report": [
+        "total_parameters",
+        "realized_training_flops",
+        "seen_samples"
+      ]
+    },
+    {
+      "id": "native_parameters",
+      "arms": [
+        "BASE-D8",
+        "LOOP-U2",
+        "LOOP-S2"
+      ],
+      "matched": [
+        "data_protocol",
+        "width",
+        "physical_blocks"
+      ],
+      "separately_report": [
+        "train_flops",
+        "infer_flops",
+        "wallclock"
+      ]
+    },
+    {
+      "id": "depth_distribution_and_scale",
+      "arms": [
+        "LOOP-S2",
+        "LOOP-VR",
+        "LOOP-VH"
+      ],
+      "matched": [
+        "physical_blocks",
+        "width",
+        "core_width",
+        "output_head",
+        "data_protocol"
+      ],
+      "train_budget": "iso_flops_primary_iso_exposure_secondary"
+    }
+  ],
+  "lineage": {
+    "roots": [
+      "BASE-D12"
+    ],
+    "nodes": [
+      {
+        "id": "BASE-D12",
+        "parent": null,
+        "purpose": "compute_reference",
+        "physical_blocks": 12,
+        "expected_mean_executed_blocks": 12,
+        "inference_scale_policies": [
+          "native"
+        ],
+        "note": "",
+        "profile": {
+          "config_hash": "9971c867d29f9929",
+          "topology": "dense",
+          "physical_blocks": 12,
+          "mean_executed_blocks": 12.0,
+          "unique_params": 32957200,
+          "train_flops_per_update": 9299099123712.0,
+          "gen_flops_per_sample": 605410099200.0,
+          "rep_eval_K": 1,
+          "eval_num_steps": 50,
+          "eval_cfg_scale": 1.0
+        },
+        "changed_from_parent": {},
+        "children": [
+          "BASE-D8"
+        ],
+        "train_config_hash": "9971c867d29f9929",
+        "eval_configs": [
+          {
+            "policy_name": "native",
+            "eval_config_hash": "9971c867d29f9929",
+            "config_path": "configs/compiled/BASE-D12.eval.native.yaml"
+          }
+        ],
+        "loop_train": {
+          "distribution": "fixed",
+          "values": [
+            1
+          ],
+          "granularity": "optimizer_update",
+          "synchronized_across_ranks": true,
+          "depth_grid": "none"
+        },
+        "residual": {
+          "scope": "sublayer",
+          "apply_to": "core_attention_and_ffn",
+          "rule": "constant",
+          "alpha": 1.0
+        },
+        "topology": {
+          "kind": "dense",
+          "depth": 12
+        },
+        "candidate_depths": [
+          1
+        ]
+      },
+      {
+        "id": "BASE-D8",
+        "parent": "BASE-D12",
+        "purpose": "parameter_reference",
+        "physical_blocks": 8,
+        "expected_mean_executed_blocks": 8,
+        "inference_scale_policies": [
+          "native"
+        ],
+        "note": "",
+        "profile": {
+          "config_hash": "3b1ff7dd3246877c",
+          "topology": "dense",
+          "physical_blocks": 8,
+          "mean_executed_blocks": 8.0,
+          "unique_params": 22317328,
+          "train_flops_per_update": 6201286852608.0,
+          "gen_flops_per_sample": 403729612800.0,
+          "rep_eval_K": 1,
+          "eval_num_steps": 50,
+          "eval_cfg_scale": 1.0
+        },
+        "changed_from_parent": {
+          "model.topology.depth": {
+            "reference": 12,
+            "candidate": 8
+          }
+        },
+        "children": [
+          "LOOP-U2"
+        ],
+        "train_config_hash": "3b1ff7dd3246877c",
+        "eval_configs": [
+          {
+            "policy_name": "native",
+            "eval_config_hash": "3b1ff7dd3246877c",
+            "config_path": "configs/compiled/BASE-D8.eval.native.yaml"
+          }
+        ],
+        "loop_train": {
+          "distribution": "fixed",
+          "values": [
+            1
+          ],
+          "granularity": "optimizer_update",
+          "synchronized_across_ranks": true,
+          "depth_grid": "none"
+        },
+        "residual": {
+          "scope": "sublayer",
+          "apply_to": "core_attention_and_ffn",
+          "rule": "constant",
+          "alpha": 1.0
+        },
+        "topology": {
+          "kind": "dense",
+          "depth": 8
+        },
+        "candidate_depths": [
+          1
+        ]
+      },
+      {
+        "id": "LOOP-U2",
+        "parent": "BASE-D8",
+        "purpose": "shared_core_reference",
+        "physical_blocks": 8,
+        "expected_mean_executed_blocks": 12,
+        "inference_scale_policies": [
+          "native"
+        ],
+        "note": "",
+        "profile": {
+          "config_hash": "450366a848a0ef09",
+          "topology": "sandwich",
+          "physical_blocks": 8,
+          "mean_executed_blocks": 12.0,
+          "unique_params": 22317328,
+          "train_flops_per_update": 9299099123712.0,
+          "gen_flops_per_sample": 605410099200.0,
+          "rep_eval_K": 2,
+          "eval_num_steps": 50,
+          "eval_cfg_scale": 1.0
+        },
+        "changed_from_parent": {
+          "inference.candidate_depths": {
+            "reference": [
+              1
+            ],
+            "candidate": [
+              1,
+              2,
+              3,
+              4,
+              6,
+              8
+            ]
+          },
+          "loop_train.values": {
+            "reference": [
+              1
+            ],
+            "candidate": [
+              2
+            ]
+          },
+          "model.topology.coda": {
+            "reference": null,
+            "candidate": 2
+          },
+          "model.topology.core": {
+            "reference": null,
+            "candidate": 4
+          },
+          "model.topology.depth": {
+            "reference": 8,
+            "candidate": null
+          },
+          "model.topology.kind": {
+            "reference": "dense",
+            "candidate": "sandwich"
+          },
+          "model.topology.prelude": {
+            "reference": null,
+            "candidate": 2
+          },
+          "model.topology.share_core": {
+            "reference": null,
+            "candidate": true
+          }
+        },
+        "children": [
+          "LOOP-S2"
+        ],
+        "train_config_hash": "450366a848a0ef09",
+        "eval_configs": [
+          {
+            "policy_name": "native",
+            "eval_config_hash": "450366a848a0ef09",
+            "config_path": "configs/compiled/LOOP-U2.eval.native.yaml"
+          }
+        ],
+        "loop_train": {
+          "distribution": "fixed",
+          "values": [
+            2
+          ],
+          "granularity": "optimizer_update",
+          "synchronized_across_ranks": true,
+          "depth_grid": "none"
+        },
+        "residual": {
+          "scope": "sublayer",
+          "apply_to": "core_attention_and_ffn",
+          "rule": "constant",
+          "alpha": 1.0
+        },
+        "topology": {
+          "kind": "sandwich",
+          "prelude": 2,
+          "core": 4,
+          "coda": 2,
+          "share_core": true
+        },
+        "candidate_depths": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          8
+        ]
+      },
+      {
+        "id": "LOOP-S2",
+        "parent": "LOOP-U2",
+        "purpose": "native_scaled_reference",
+        "physical_blocks": 8,
+        "expected_mean_executed_blocks": 12,
+        "inference_scale_policies": [
+          "fixed_0p5",
+          "inv_total_rounds"
+        ],
+        "note": "Training inv_R and fixed_0p5 are identical at fixed R2; do not train duplicates.",
+        "profile": {
+          "config_hash": "eb473e846e0d0402",
+          "topology": "sandwich",
+          "physical_blocks": 8,
+          "mean_executed_blocks": 12.0,
+          "unique_params": 22317328,
+          "train_flops_per_update": 9299099123712.0,
+          "gen_flops_per_sample": 605410099200.0,
+          "rep_eval_K": 2,
+          "eval_num_steps": 50,
+          "eval_cfg_scale": 1.0
+        },
+        "changed_from_parent": {
+          "model.residual.alpha": {
+            "reference": 1.0,
+            "candidate": 0.5
+          }
+        },
+        "children": [
+          "LOOP-VR",
+          "LOOP-VH"
+        ],
+        "train_config_hash": "eb473e846e0d0402",
+        "eval_configs": [
+          {
+            "policy_name": "fixed_0p5",
+            "eval_config_hash": "eb473e846e0d0402",
+            "config_path": "configs/compiled/LOOP-S2.eval.fixed_0p5.yaml"
+          },
+          {
+            "policy_name": "inv_total_rounds",
+            "eval_config_hash": "06d2dae838cbfbbe",
+            "config_path": "configs/compiled/LOOP-S2.eval.inv_total_rounds.yaml"
+          }
+        ],
+        "loop_train": {
+          "distribution": "fixed",
+          "values": [
+            2
+          ],
+          "granularity": "optimizer_update",
+          "synchronized_across_ranks": true,
+          "depth_grid": "none"
+        },
+        "residual": {
+          "scope": "sublayer",
+          "apply_to": "core_attention_and_ffn",
+          "rule": "constant",
+          "alpha": 0.5
+        },
+        "topology": {
+          "kind": "sandwich",
+          "prelude": 2,
+          "core": 4,
+          "coda": 2,
+          "share_core": true
+        },
+        "candidate_depths": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          8
+        ]
+      },
+      {
+        "id": "LOOP-VR",
+        "parent": "LOOP-S2",
+        "purpose": "training_support_by_parameterization",
+        "physical_blocks": 8,
+        "expected_mean_executed_blocks": 12,
+        "inference_scale_policies": [
+          "inv_total_rounds",
+          "fixed_0p5"
+        ],
+        "note": "",
+        "profile": {
+          "config_hash": "89022781523b0275",
+          "topology": "sandwich",
+          "physical_blocks": 8,
+          "mean_executed_blocks": 12.0,
+          "unique_params": 22317328,
+          "train_flops_per_update": 9299099123712.0,
+          "gen_flops_per_sample": 605410099200.0,
+          "rep_eval_K": 2,
+          "eval_num_steps": 50,
+          "eval_cfg_scale": 1.0
+        },
+        "changed_from_parent": {
+          "loop_train.distribution": {
+            "reference": "fixed",
+            "candidate": "uniform_discrete"
+          },
+          "loop_train.values": {
+            "reference": [
+              2
+            ],
+            "candidate": [
+              1,
+              2,
+              3
+            ]
+          },
+          "model.residual.alpha": {
+            "reference": 0.5,
+            "candidate": null
+          },
+          "model.residual.rule": {
+            "reference": "constant",
+            "candidate": "inv_total_rounds"
+          }
+        },
+        "children": [],
+        "train_config_hash": "89022781523b0275",
+        "eval_configs": [
+          {
+            "policy_name": "inv_total_rounds",
+            "eval_config_hash": "89022781523b0275",
+            "config_path": "configs/compiled/LOOP-VR.eval.inv_total_rounds.yaml"
+          },
+          {
+            "policy_name": "fixed_0p5",
+            "eval_config_hash": "61c9147f159bc80e",
+            "config_path": "configs/compiled/LOOP-VR.eval.fixed_0p5.yaml"
+          }
+        ],
+        "loop_train": {
+          "distribution": "uniform_discrete",
+          "values": [
+            1,
+            2,
+            3
+          ],
+          "granularity": "optimizer_update",
+          "synchronized_across_ranks": true,
+          "depth_grid": "none"
+        },
+        "residual": {
+          "scope": "sublayer",
+          "apply_to": "core_attention_and_ffn",
+          "rule": "inv_total_rounds",
+          "alpha": null
+        },
+        "topology": {
+          "kind": "sandwich",
+          "prelude": 2,
+          "core": 4,
+          "coda": 2,
+          "share_core": true
+        },
+        "candidate_depths": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          8
+        ]
+      },
+      {
+        "id": "LOOP-VH",
+        "parent": "LOOP-S2",
+        "purpose": "training_support_by_parameterization",
+        "physical_blocks": 8,
+        "expected_mean_executed_blocks": 12,
+        "inference_scale_policies": [
+          "fixed_0p5",
+          "inv_total_rounds"
+        ],
+        "note": "",
+        "profile": {
+          "config_hash": "61c9147f159bc80e",
+          "topology": "sandwich",
+          "physical_blocks": 8,
+          "mean_executed_blocks": 12.0,
+          "unique_params": 22317328,
+          "train_flops_per_update": 9299099123712.0,
+          "gen_flops_per_sample": 605410099200.0,
+          "rep_eval_K": 2,
+          "eval_num_steps": 50,
+          "eval_cfg_scale": 1.0
+        },
+        "changed_from_parent": {
+          "loop_train.distribution": {
+            "reference": "fixed",
+            "candidate": "uniform_discrete"
+          },
+          "loop_train.values": {
+            "reference": [
+              2
+            ],
+            "candidate": [
+              1,
+              2,
+              3
+            ]
+          }
+        },
+        "children": [],
+        "train_config_hash": "61c9147f159bc80e",
+        "eval_configs": [
+          {
+            "policy_name": "fixed_0p5",
+            "eval_config_hash": "61c9147f159bc80e",
+            "config_path": "configs/compiled/LOOP-VH.eval.fixed_0p5.yaml"
+          },
+          {
+            "policy_name": "inv_total_rounds",
+            "eval_config_hash": "89022781523b0275",
+            "config_path": "configs/compiled/LOOP-VH.eval.inv_total_rounds.yaml"
+          }
+        ],
+        "loop_train": {
+          "distribution": "uniform_discrete",
+          "values": [
+            1,
+            2,
+            3
+          ],
+          "granularity": "optimizer_update",
+          "synchronized_across_ranks": true,
+          "depth_grid": "none"
+        },
+        "residual": {
+          "scope": "sublayer",
+          "apply_to": "core_attention_and_ffn",
+          "rule": "constant",
+          "alpha": 0.5
+        },
+        "topology": {
+          "kind": "sandwich",
+          "prelude": 2,
+          "core": 4,
+          "coda": 2,
+          "share_core": true
+        },
+        "candidate_depths": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          8
+        ]
+      }
+    ]
+  },
+  "pairwise_comparisons": {
+    "BASE-D12__vs__BASE-D8": {
+      "reference_label": "BASE-D12",
+      "candidate_label": "BASE-D8",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {},
+      "different_budgets": {
+        "unique_params": {
+          "reference": 32957200,
+          "candidate": 22317328,
+          "rel_diff": -0.322839,
+          "within_tolerance": false
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 6201286852608.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 403729612800.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "model.topology.depth": {
+          "reference": 12,
+          "candidate": 8
+        }
+      }
+    },
+    "BASE-D12__vs__LOOP-U2": {
+      "reference_label": "BASE-D12",
+      "candidate_label": "LOOP-U2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 32957200,
+          "candidate": 22317328,
+          "rel_diff": -0.322839,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 12,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D12__vs__LOOP-S2": {
+      "reference_label": "BASE-D12",
+      "candidate_label": "LOOP-S2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 32957200,
+          "candidate": 22317328,
+          "rel_diff": -0.322839,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": 0.5
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 12,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D12__vs__LOOP-VR": {
+      "reference_label": "BASE-D12",
+      "candidate_label": "LOOP-VR",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 32957200,
+          "candidate": 22317328,
+          "rel_diff": -0.322839,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": null
+        },
+        "model.residual.rule": {
+          "reference": "constant",
+          "candidate": "inv_total_rounds"
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 12,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D12__vs__LOOP-VH": {
+      "reference_label": "BASE-D12",
+      "candidate_label": "LOOP-VH",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 32957200,
+          "candidate": 22317328,
+          "rel_diff": -0.322839,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": 0.5
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 12,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D8__vs__BASE-D12": {
+      "reference_label": "BASE-D8",
+      "candidate_label": "BASE-D12",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {},
+      "different_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 32957200,
+          "rel_diff": 0.476754,
+          "within_tolerance": false
+        },
+        "train_flops_per_update": {
+          "reference": 6201286852608.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 403729612800.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "model.topology.depth": {
+          "reference": 8,
+          "candidate": 12
+        }
+      }
+    },
+    "BASE-D8__vs__LOOP-U2": {
+      "reference_label": "BASE-D8",
+      "candidate_label": "LOOP-U2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 6201286852608.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 403729612800.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 8,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D8__vs__LOOP-S2": {
+      "reference_label": "BASE-D8",
+      "candidate_label": "LOOP-S2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 6201286852608.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 403729612800.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": 0.5
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 8,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D8__vs__LOOP-VR": {
+      "reference_label": "BASE-D8",
+      "candidate_label": "LOOP-VR",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 6201286852608.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 403729612800.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": null
+        },
+        "model.residual.rule": {
+          "reference": "constant",
+          "candidate": "inv_total_rounds"
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 8,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "BASE-D8__vs__LOOP-VH": {
+      "reference_label": "BASE-D8",
+      "candidate_label": "LOOP-VH",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 6201286852608.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 403729612800.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.499543,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            1
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": 0.5
+        },
+        "model.topology.coda": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.core": {
+          "reference": null,
+          "candidate": 4
+        },
+        "model.topology.depth": {
+          "reference": 8,
+          "candidate": null
+        },
+        "model.topology.kind": {
+          "reference": "dense",
+          "candidate": "sandwich"
+        },
+        "model.topology.prelude": {
+          "reference": null,
+          "candidate": 2
+        },
+        "model.topology.share_core": {
+          "reference": null,
+          "candidate": true
+        }
+      }
+    },
+    "LOOP-U2__vs__BASE-D12": {
+      "reference_label": "LOOP-U2",
+      "candidate_label": "BASE-D12",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 32957200,
+          "rel_diff": 0.476754,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 12
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-U2__vs__BASE-D8": {
+      "reference_label": "LOOP-U2",
+      "candidate_label": "BASE-D8",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 6201286852608.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 403729612800.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 8
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-U2__vs__LOOP-S2": {
+      "reference_label": "LOOP-U2",
+      "candidate_label": "LOOP-S2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": 0.5
+        }
+      }
+    },
+    "LOOP-U2__vs__LOOP-VR": {
+      "reference_label": "LOOP-U2",
+      "candidate_label": "LOOP-VR",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": null
+        },
+        "model.residual.rule": {
+          "reference": "constant",
+          "candidate": "inv_total_rounds"
+        }
+      }
+    },
+    "LOOP-U2__vs__LOOP-VH": {
+      "reference_label": "LOOP-U2",
+      "candidate_label": "LOOP-VH",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 1.0,
+          "candidate": 0.5
+        }
+      }
+    },
+    "LOOP-S2__vs__BASE-D12": {
+      "reference_label": "LOOP-S2",
+      "candidate_label": "BASE-D12",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 32957200,
+          "rel_diff": 0.476754,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": 1.0
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 12
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-S2__vs__BASE-D8": {
+      "reference_label": "LOOP-S2",
+      "candidate_label": "BASE-D8",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 6201286852608.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 403729612800.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": 1.0
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 8
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-S2__vs__LOOP-U2": {
+      "reference_label": "LOOP-S2",
+      "candidate_label": "LOOP-U2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": 1.0
+        }
+      }
+    },
+    "LOOP-S2__vs__LOOP-VR": {
+      "reference_label": "LOOP-S2",
+      "candidate_label": "LOOP-VR",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": null
+        },
+        "model.residual.rule": {
+          "reference": "constant",
+          "candidate": "inv_total_rounds"
+        }
+      }
+    },
+    "LOOP-S2__vs__LOOP-VH": {
+      "reference_label": "LOOP-S2",
+      "candidate_label": "LOOP-VH",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "fixed",
+          "candidate": "uniform_discrete"
+        },
+        "loop_train.values": {
+          "reference": [
+            2
+          ],
+          "candidate": [
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    },
+    "LOOP-VR__vs__BASE-D12": {
+      "reference_label": "LOOP-VR",
+      "candidate_label": "BASE-D12",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 32957200,
+          "rel_diff": 0.476754,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": null,
+          "candidate": 1.0
+        },
+        "model.residual.rule": {
+          "reference": "inv_total_rounds",
+          "candidate": "constant"
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 12
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-VR__vs__BASE-D8": {
+      "reference_label": "LOOP-VR",
+      "candidate_label": "BASE-D8",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 6201286852608.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 403729612800.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": null,
+          "candidate": 1.0
+        },
+        "model.residual.rule": {
+          "reference": "inv_total_rounds",
+          "candidate": "constant"
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 8
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-VR__vs__LOOP-U2": {
+      "reference_label": "LOOP-VR",
+      "candidate_label": "LOOP-U2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": null,
+          "candidate": 1.0
+        },
+        "model.residual.rule": {
+          "reference": "inv_total_rounds",
+          "candidate": "constant"
+        }
+      }
+    },
+    "LOOP-VR__vs__LOOP-S2": {
+      "reference_label": "LOOP-VR",
+      "candidate_label": "LOOP-S2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": null,
+          "candidate": 0.5
+        },
+        "model.residual.rule": {
+          "reference": "inv_total_rounds",
+          "candidate": "constant"
+        }
+      }
+    },
+    "LOOP-VR__vs__LOOP-VH": {
+      "reference_label": "LOOP-VR",
+      "candidate_label": "LOOP-VH",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "model.residual.alpha": {
+          "reference": null,
+          "candidate": 0.5
+        },
+        "model.residual.rule": {
+          "reference": "inv_total_rounds",
+          "candidate": "constant"
+        }
+      }
+    },
+    "LOOP-VH__vs__BASE-D12": {
+      "reference_label": "LOOP-VH",
+      "candidate_label": "BASE-D12",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "9971c867d29f9929",
+        "topology": "dense",
+        "physical_blocks": 12,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 32957200,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 32957200,
+          "rel_diff": 0.476754,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": 1.0
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 12
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-VH__vs__BASE-D8": {
+      "reference_label": "LOOP-VH",
+      "candidate_label": "BASE-D8",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "3b1ff7dd3246877c",
+        "topology": "dense",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 8.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 6201286852608.0,
+        "gen_flops_per_sample": 403729612800.0,
+        "rep_eval_K": 1,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 6201286852608.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 403729612800.0,
+          "rel_diff": -0.33313,
+          "within_tolerance": false
+        }
+      },
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "inference.candidate_depths": {
+          "reference": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            1
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": 1.0
+        },
+        "model.topology.coda": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.core": {
+          "reference": 4,
+          "candidate": null
+        },
+        "model.topology.depth": {
+          "reference": null,
+          "candidate": 8
+        },
+        "model.topology.kind": {
+          "reference": "sandwich",
+          "candidate": "dense"
+        },
+        "model.topology.prelude": {
+          "reference": 2,
+          "candidate": null
+        },
+        "model.topology.share_core": {
+          "reference": true,
+          "candidate": null
+        }
+      }
+    },
+    "LOOP-VH__vs__LOOP-U2": {
+      "reference_label": "LOOP-VH",
+      "candidate_label": "LOOP-U2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "450366a848a0ef09",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            2
+          ]
+        },
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": 1.0
+        }
+      }
+    },
+    "LOOP-VH__vs__LOOP-S2": {
+      "reference_label": "LOOP-VH",
+      "candidate_label": "LOOP-S2",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "eb473e846e0d0402",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "loop_train.distribution": {
+          "reference": "uniform_discrete",
+          "candidate": "fixed"
+        },
+        "loop_train.values": {
+          "reference": [
+            1,
+            2,
+            3
+          ],
+          "candidate": [
+            2
+          ]
+        }
+      }
+    },
+    "LOOP-VH__vs__LOOP-VR": {
+      "reference_label": "LOOP-VH",
+      "candidate_label": "LOOP-VR",
+      "tolerance": 0.05,
+      "reference": {
+        "config_hash": "61c9147f159bc80e",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "candidate": {
+        "config_hash": "89022781523b0275",
+        "topology": "sandwich",
+        "physical_blocks": 8,
+        "mean_executed_blocks": 12.0,
+        "unique_params": 22317328,
+        "train_flops_per_update": 9299099123712.0,
+        "gen_flops_per_sample": 605410099200.0,
+        "rep_eval_K": 2,
+        "eval_num_steps": 50,
+        "eval_cfg_scale": 1.0
+      },
+      "matched_budgets": {
+        "unique_params": {
+          "reference": 22317328,
+          "candidate": 22317328,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "train_flops_per_update": {
+          "reference": 9299099123712.0,
+          "candidate": 9299099123712.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        },
+        "gen_flops_per_sample": {
+          "reference": 605410099200.0,
+          "candidate": 605410099200.0,
+          "rel_diff": 0.0,
+          "within_tolerance": true
+        }
+      },
+      "different_budgets": {},
+      "unknown_until_run": [
+        "measured_throughput",
+        "val_denoising_mse",
+        "fid",
+        "sfid",
+        "precision",
+        "recall"
+      ],
+      "effective_config_diff": {
+        "model.residual.alpha": {
+          "reference": 0.5,
+          "candidate": null
+        },
+        "model.residual.rule": {
+          "reference": "constant",
+          "candidate": "inv_total_rounds"
+        }
+      }
+    }
+  },
+  "throughput": [],
+  "studies": [
+    {
+      "study_id": "S001_initial_loop_baselines",
+      "title": "Initial Iso-Compute, Iso-Param & Depth-Scaling Baselines",
+      "status": "planned",
+      "parent": null,
+      "created_at": "2026-12-03",
+      "protocol": "repa_sit_linear_v1",
+      "arms": [
+        "BASE-D12",
+        "BASE-D8",
+        "LOOP-U2",
+        "LOOP-S2",
+        "LOOP-VR",
+        "LOOP-VH"
+      ],
+      "contracts": [
+        "native_compute",
+        "native_parameters",
+        "depth_distribution_and_scale"
+      ],
+      "budget_cap_gpu_hours": null,
+      "question": "Under matched training compute or matched physical parameters on ImageNet-256 latent flow matching, what does parameter-shared core looping buy across noise levels and inference depths K?",
+      "outcome": null,
+      "run_count": 0
+    }
+  ],
+  "runs": [],
+  "eval_records": []
+}
