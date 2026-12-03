@@ -23,6 +23,7 @@ class SamplingStats:
     denoiser_calls: int = 0
     conditional_branches: int = 0
     unconditional_branches: int = 0
+    loop_guidance_ref_branches: int = 0
     block_calls_per_sample: int = 0
     readout_calls_per_sample: int = 0
 
@@ -33,6 +34,7 @@ class SamplingStats:
             "denoiser_calls": self.denoiser_calls,
             "conditional_branches": self.conditional_branches,
             "unconditional_branches": self.unconditional_branches,
+            "loop_guidance_ref_branches": self.loop_guidance_ref_branches,
             "block_calls_per_sample": self.block_calls_per_sample,
             "readout_calls_per_sample": self.readout_calls_per_sample,
         }
@@ -122,6 +124,8 @@ def euler_sampler(
     cfg_channels: str | int = "all_prediction_channels",
     accumulator_dtype: str | torch.dtype = "float64",
     model_kwargs: Optional[dict[str, Any]] = None,
+    loop_guidance_scale: float = 1.0,
+    ref_model_kwargs: Optional[dict[str, Any]] = None,
     return_stats: bool = False,
 ):
     del path_type
@@ -162,6 +166,16 @@ def euler_sampler(
         if use_cfg_step:
             pred_cond, pred_uncond = pred.chunk(2, dim=0)
             pred = _apply_cfg(pred_cond, pred_uncond, cfg_scale, cfg_channels=cfg_channels)
+
+        if loop_guidance_scale > 1.0 and ref_model_kwargs is not None:
+            ref_time = torch.full((x_in.size(0),), float(t_val.item()), device=device, dtype=_dtype)
+            ref_out = model(x_in.to(dtype=_dtype), ref_time, y=y, **ref_model_kwargs)
+            pred_ref, ref_blocks, ref_readouts = _extract_prediction_and_blocks(ref_out)
+            stats.loop_guidance_ref_branches += 1
+            stats.block_calls_per_sample += ref_blocks
+            stats.readout_calls_per_sample += ref_readouts
+            pred_ref_acc = pred_ref.to(acc_dtype)
+            pred = pred_ref_acc + loop_guidance_scale * (pred - pred_ref_acc)
         return pred
 
     with torch.no_grad():
@@ -194,6 +208,8 @@ def euler_maruyama_sampler(
     cfg_channels: str | int = "all_prediction_channels",
     accumulator_dtype: str | torch.dtype = "float64",
     model_kwargs: Optional[dict[str, Any]] = None,
+    loop_guidance_scale: float = 1.0,
+    ref_model_kwargs: Optional[dict[str, Any]] = None,
     step_noise_fn: Optional[Callable[[int, torch.Size, torch.device, torch.dtype], torch.Tensor]] = None,
     return_stats: bool = False,
 ):
@@ -240,6 +256,19 @@ def euler_maruyama_sampler(
         if use_cfg_step:
             d_cond, d_uncond = d_cur.chunk(2, dim=0)
             d_cur = _apply_cfg(d_cond, d_uncond, cfg_scale, cfg_channels=cfg_channels)
+
+        if loop_guidance_scale > 1.0 and ref_model_kwargs is not None:
+            ref_t_model = torch.full((x_in.size(0),), float(t_val.item()), device=device, dtype=_dtype)
+            ref_t_acc = torch.full((x_in.size(0),), float(t_val.item()), device=device, dtype=acc_dtype)
+            ref_out = model(x_in.to(dtype=_dtype), ref_t_model, y=y, **ref_model_kwargs)
+            v_ref, ref_blocks, ref_readouts = _extract_prediction_and_blocks(ref_out)
+            stats.loop_guidance_ref_branches += 1
+            stats.block_calls_per_sample += ref_blocks
+            stats.readout_calls_per_sample += ref_readouts
+            v_ref = v_ref.to(acc_dtype)
+            s_ref = get_score_from_velocity(v_ref, x_in, ref_t_acc, path_type=path_type)
+            d_ref = v_ref - 0.5 * diffusion * s_ref
+            d_cur = d_ref + loop_guidance_scale * (d_cur - d_ref)
         return d_cur
 
     with torch.no_grad():

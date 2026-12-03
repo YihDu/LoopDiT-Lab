@@ -31,6 +31,27 @@ from loopdit.training.randomness import deterministic_sample_class_and_noise, de
 from samplers import euler_maruyama_sampler, euler_sampler
 
 
+# Standard DiT / SiT / REPA community evaluation presets
+EVAL_PRESETS: dict[str, dict[str, Any]] = {
+    "unguided_ode50": {"sampler": "euler_ode", "num_steps": 50, "cfg_scale": 1.0, "guidance_interval": [0.0, 1.0]},
+    "unguided_sde250": {"sampler": "euler_maruyama_sde", "num_steps": 250, "cfg_scale": 1.0, "guidance_interval": [0.0, 1.0]},
+    "guided_sde250": {"sampler": "euler_maruyama_sde", "num_steps": 250, "cfg_scale": 1.5, "guidance_interval": [0.0, 0.7]},
+}
+
+
+def resolve_eval_preset(cfg: dict[str, Any], preset: Optional[str]) -> dict[str, Any]:
+    if not preset:
+        return cfg
+    if preset not in EVAL_PRESETS:
+        raise ValueError(f"Unknown eval preset {preset!r}; valid={sorted(EVAL_PRESETS)}")
+    import copy
+
+    out = copy.deepcopy(cfg)
+    for k, v in EVAL_PRESETS[preset].items():
+        out["inference"][k] = copy.deepcopy(v)
+    return out
+
+
 def generate_samples_for_ids(
     model: LoopedSiT,
     cfg: dict[str, Any],
@@ -43,6 +64,8 @@ def generate_samples_for_ids(
     sampler_override: Optional[str] = None,
     num_steps_override: Optional[int] = None,
     cfg_scale_override: Optional[float] = None,
+    loop_guidance_scale: float = 1.0,
+    loop_guidance_ref_rounds: Optional[int] = None,
 ) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
     """Deterministically generate latents for `sample_ids` under a specific K rollout."""
     model.eval()
@@ -59,12 +82,17 @@ def generate_samples_for_ids(
     num_classes = int(cfg["model"]["num_classes"])
 
     plan = model.make_plan(num_rounds=num_rounds, request_kind="full_rollout")
+    ref_kwargs: Optional[dict[str, Any]] = None
+    if loop_guidance_scale > 1.0 and loop_guidance_ref_rounds is not None and model.topology_kind == "sandwich":
+        ref_plan = model.make_plan(num_rounds=int(loop_guidance_ref_rounds), request_kind="full_rollout")
+        ref_kwargs = {"loop_plan": ref_plan}
 
     all_latents: list[torch.Tensor] = []
     all_labels: list[torch.Tensor] = []
     total_denoiser_calls = 0
     total_cond_branches = 0
     total_uncond_branches = 0
+    total_ref_branches = 0
     total_block_calls_per_sample = 0
     total_readout_calls_per_sample = 0
     n_batches = 0
@@ -94,6 +122,8 @@ def generate_samples_for_ids(
                 cfg_channels=cfg_channels,
                 accumulator_dtype=acc_dtype,
                 model_kwargs={"loop_plan": plan},
+                loop_guidance_scale=loop_guidance_scale,
+                ref_model_kwargs=ref_kwargs,
                 return_stats=True,
             )
         elif sampler_name == "euler_maruyama_sde":
@@ -109,6 +139,8 @@ def generate_samples_for_ids(
                 cfg_channels=cfg_channels,
                 accumulator_dtype=acc_dtype,
                 model_kwargs={"loop_plan": plan},
+                loop_guidance_scale=loop_guidance_scale,
+                ref_model_kwargs=ref_kwargs,
                 step_noise_fn=lambda step_idx, shape, d, dt, sids=chunk_ids: deterministic_sde_step_noise(
                     sids, base_seed=eval_seed, step_idx=step_idx, shape=shape, device=d, dtype=dt
                 ),
@@ -122,6 +154,7 @@ def generate_samples_for_ids(
         total_denoiser_calls = stats.denoiser_calls
         total_cond_branches = stats.conditional_branches
         total_uncond_branches = stats.unconditional_branches
+        total_ref_branches = stats.loop_guidance_ref_branches
         total_block_calls_per_sample = stats.block_calls_per_sample
         total_readout_calls_per_sample = stats.readout_calls_per_sample
         n_batches += 1
@@ -146,6 +179,21 @@ def generate_samples_for_ids(
         readout_calls=1,
     )
     gen_flops_per_sample = per_branch_fwd["total_forward_flops"] * total_branches
+    if total_ref_branches > 0 and loop_guidance_ref_rounds is not None and model.topology_kind == "sandwich":
+        ref_branch_fwd = estimate_sit_forward_flops(
+            batch_size=1,
+            num_tokens=model.x_embedder.num_patches,
+            hidden_size=model.hidden_size,
+            mlp_ratio=model.mlp_ratio,
+            in_channels=model.in_channels,
+            patch_size=model.patch_size,
+            out_channels=model.out_channels,
+            prelude_blocks=model.prelude_depth,
+            core_blocks=model.core_depth * int(loop_guidance_ref_rounds),
+            coda_blocks=model.coda_depth,
+            readout_calls=1,
+        )
+        gen_flops_per_sample += ref_branch_fwd["total_forward_flops"] * total_ref_branches
 
     report = {
         "eval_seed": eval_seed,
@@ -154,6 +202,8 @@ def generate_samples_for_ids(
         "cfg_scale": cfg_scale,
         "guidance_interval": [g_lo, g_hi],
         "cfg_channels": cfg_channels,
+        "loop_guidance_scale": loop_guidance_scale,
+        "loop_guidance_ref_rounds": loop_guidance_ref_rounds,
         "K": num_rounds,
         "scale_scope": plan.scale_scope,
         "scale_rule": plan.scale_rule,
@@ -161,6 +211,7 @@ def generate_samples_for_ids(
         "denoiser_calls": total_denoiser_calls,
         "conditional_branches": total_cond_branches,
         "unconditional_branches": total_uncond_branches,
+        "loop_guidance_ref_branches": total_ref_branches,
         "block_calls_per_sample": total_block_calls_per_sample,
         "readout_calls_per_sample": total_readout_calls_per_sample,
         "generated_samples": len(sample_ids),
@@ -186,8 +237,11 @@ def run_evaluation(
     save_npz: bool = False,
     evaluator_script: Optional[str | Path] = None,
     adm_python: Optional[str | Path] = None,
+    preset: Optional[str] = None,
+    loop_guidance_scale: float = 1.0,
+    loop_guidance_ref_rounds: Optional[int] = None,
 ) -> list[dict[str, Any]]:
-    cfg = load_yaml(eval_config_path)
+    cfg = resolve_eval_preset(load_yaml(eval_config_path), preset)
     validate_config(cfg, require_resolved_assets=False)
     eval_hash = canonical_config_hash(cfg)
 
@@ -227,6 +281,8 @@ def run_evaluation(
             eval_seed=eval_seed,
             batch_size=batch_size,
             device=device,
+            loop_guidance_scale=loop_guidance_scale,
+            loop_guidance_ref_rounds=loop_guidance_ref_rounds,
         )
         sample_npz_path: Optional[Path] = None
         if decode_vae or save_npz:
@@ -260,6 +316,7 @@ def run_evaluation(
             "checkpoint_step": int(ckpt["step"]),
             "train_config_hash": ckpt["config_hash"],
             "eval_config_hash": eval_hash,
+            "preset": preset,
             "training_seed": int(cfg["training"]["seed"]),
             "data_protocol": cfg["data"]["cache_kind"],
             "prediction_type": cfg["objective"]["prediction"],
@@ -287,6 +344,9 @@ def main() -> None:
     parser.add_argument("--save-npz", action="store_true", help="Export decoded uint8 images to ADM-format .npz.")
     parser.add_argument("--evaluator-script", type=Path, default=None, help="Pinned ADM evaluator.py path.")
     parser.add_argument("--adm-python", type=Path, default=None, help="Python executable with TensorFlow for ADM evaluator.")
+    parser.add_argument("--preset", type=str, default=None, choices=sorted(EVAL_PRESETS.keys()), help="Standard DiT/SiT eval preset.")
+    parser.add_argument("--loop-guidance-scale", type=float, default=1.0, help="Loop Guidance scale (>1.0 extrapolates deep vs shallow pass).")
+    parser.add_argument("--loop-guidance-ref-rounds", type=int, default=None, help="Shallow reference round count K_ref for Loop Guidance.")
     args = parser.parse_args()
 
     recs = run_evaluation(
@@ -302,6 +362,9 @@ def main() -> None:
         save_npz=args.save_npz,
         evaluator_script=args.evaluator_script,
         adm_python=args.adm_python,
+        preset=args.preset,
+        loop_guidance_scale=args.loop_guidance_scale,
+        loop_guidance_ref_rounds=args.loop_guidance_ref_rounds,
     )
     print(json.dumps(recs, indent=2))
 
