@@ -276,7 +276,8 @@ def run_training(
             synchronized_across_ranks=sync_r,
             device=dev,
         )
-        requested_prefixes = tuple(range(1, num_rounds)) if (prefix_kind == "prefix_full_target" and num_rounds > 1) else ()
+        requested_prefixes = tuple(range(1, num_rounds)) if (prefix_kind != "none" and num_rounds > 1) else ()
+        need_initial_readout = (prefix_kind == "depth_trajectory" and num_rounds > 1)
         plan = raw_model.make_plan(
             num_rounds=num_rounds,
             requested_prefix_rounds=requested_prefixes,
@@ -317,6 +318,7 @@ def run_training(
                         y,
                         loop_plan=plan,
                         force_drop_ids=drop_mask,
+                        record_initial_readout=need_initial_readout,
                     )
                     loss, loss_parts = compute_denoising_loss(
                         out,

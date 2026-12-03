@@ -59,6 +59,11 @@ model:
     apply_to: core_attention_and_ffn
     rule: inv_total_rounds
     alpha: null
+    adaptive_gate: false
+  sharing:
+    visit_capacity: 8
+    adaln_per_visit: false
+    norm_per_visit: false
   loop_condition:
     kind: none
     planned_budget_dependency: false

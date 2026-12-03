@@ -16,9 +16,39 @@ from models.sit import (
     SiT,
     SiTBlock,
     TimestepEmbedder,
+    _make_norm,
     build_2d_rope_cache,
     get_2d_sincos_pos_embed,
 )
+
+
+class AdaptiveResidualGate(nn.Module):
+    """State- and condition-dependent bounded multiplier 2 * sigmoid(f([mean(h), c])) in (0, 2).
+
+    Zero-initialized final layer ensures exact multiplier == 1.0 at step 0.
+    """
+
+    def __init__(self, hidden_size: int):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.SiLU(),
+            nn.Linear(2 * hidden_size, hidden_size, bias=True),
+            nn.SiLU(),
+            nn.Linear(hidden_size, 2, bias=True),
+        )
+
+    def reset_zero_output(self) -> None:
+        nn.init.normal_(self.net[1].weight, std=0.02)
+        nn.init.zeros_(self.net[1].bias)
+        nn.init.zeros_(self.net[3].weight)
+        nn.init.zeros_(self.net[3].bias)
+
+    def forward(self, state: torch.Tensor, cond: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        pooled = state.mean(dim=1)
+        gates = 2.0 * torch.sigmoid(self.net(torch.cat([pooled, cond], dim=-1)))
+        g_attn = gates[:, 0].view(-1, 1, 1)
+        g_mlp = gates[:, 1].view(-1, 1, 1)
+        return g_attn, g_mlp
 
 
 class LoopedSiT(nn.Module):
@@ -57,6 +87,12 @@ class LoopedSiT(nn.Module):
         default_scale_rule: str = "constant",
         default_alpha: Optional[float] = 1.0,
         default_depth_grid: str = "none",
+        adaptive_gate: bool = False,
+        loop_condition_kind: str = "none",
+        input_reinjection: str = "none",
+        visit_capacity: int = 8,
+        adaln_per_visit: bool = False,
+        norm_per_visit: bool = False,
     ):
         super().__init__()
         if topology_kind not in {"dense", "sandwich"}:
@@ -130,7 +166,23 @@ class LoopedSiT(nn.Module):
         )
         self.final_layer = FinalLayer(hidden_size, patch_size, self.out_channels)
 
+        # Optional Q1/Q2 atomic mechanisms (instantiated only when enabled)
+        self.use_adaptive_gate = bool(adaptive_gate)
+        self.loop_condition_kind = str(loop_condition_kind)
+        self.input_reinjection_kind = str(input_reinjection)
+        self.visit_capacity = int(visit_capacity)
+        self.adaln_per_visit = bool(adaln_per_visit)
+        self.norm_per_visit = bool(norm_per_visit)
+
+        self.adaptive_gate_module: Optional[AdaptiveResidualGate] = None
+        self.loop_cond_embedder: Optional[TimestepEmbedder] = None
+        self.reinject_proj: Optional[nn.Linear] = None
+        self.reinject_gate: Optional[nn.Linear] = None
+        self.visit_adaln: Optional[nn.ModuleList] = None
+        self.visit_norms: Optional[nn.ModuleList] = None
+
         self.initialize_weights()
+        self._init_optional_loop_mechanisms()
 
     def initialize_weights(self) -> None:
         def _basic_init(module: nn.Module) -> None:
@@ -162,6 +214,68 @@ class LoopedSiT(nn.Module):
         nn.init.constant_(self.final_layer.adaLN_modulation[-1].bias, 0)
         nn.init.constant_(self.final_layer.linear.weight, 0)
         nn.init.constant_(self.final_layer.linear.bias, 0)
+
+    def _init_optional_loop_mechanisms(self) -> None:
+        """Instantiate & zero-initialize optional Q1/Q2 modules AFTER base init so disabled RNG is untouched."""
+        if self.use_adaptive_gate and self.topology_kind == "sandwich":
+            self.adaptive_gate_module = AdaptiveResidualGate(self.hidden_size)
+            self.adaptive_gate_module.reset_zero_output()
+
+        if self.loop_condition_kind in {"round_sinusoidal", "depth_coordinate"} and self.topology_kind == "sandwich":
+            self.loop_cond_embedder = TimestepEmbedder(self.hidden_size)
+            nn.init.normal_(self.loop_cond_embedder.mlp[0].weight, std=0.02)
+            nn.init.zeros_(self.loop_cond_embedder.mlp[0].bias)
+            nn.init.zeros_(self.loop_cond_embedder.mlp[2].weight)
+            nn.init.zeros_(self.loop_cond_embedder.mlp[2].bias)
+        elif self.loop_condition_kind != "none":
+            raise ValueError(f"Unsupported loop_condition_kind: {self.loop_condition_kind!r}")
+
+        if self.input_reinjection_kind == "add" and self.topology_kind == "sandwich":
+            self.reinject_proj = nn.Linear(self.hidden_size, self.hidden_size, bias=False)
+            nn.init.zeros_(self.reinject_proj.weight)
+        elif self.input_reinjection_kind == "gated_add" and self.topology_kind == "sandwich":
+            self.reinject_proj = nn.Linear(self.hidden_size, self.hidden_size, bias=False)
+            self.reinject_gate = nn.Linear(self.hidden_size, self.hidden_size, bias=True)
+            nn.init.eye_(self.reinject_proj.weight)
+            nn.init.zeros_(self.reinject_gate.weight)
+            nn.init.constant_(self.reinject_gate.bias, -10.0)  # sigmoid(-10) ~ 4.5e-5 at step 0
+        elif self.input_reinjection_kind != "none":
+            raise ValueError(f"Unsupported input_reinjection: {self.input_reinjection_kind!r}")
+
+        if self.adaln_per_visit and self.topology_kind == "sandwich":
+            self.visit_adaln = nn.ModuleList(
+                [
+                    nn.ModuleList(
+                        [
+                            nn.Sequential(nn.SiLU(), nn.Linear(self.hidden_size, 6 * self.hidden_size, bias=True))
+                            for _ in range(self.core_depth)
+                        ]
+                    )
+                    for _ in range(self.visit_capacity)
+                ]
+            )
+            for visit_list in self.visit_adaln:
+                for mod in visit_list:
+                    nn.init.zeros_(mod[-1].weight)
+                    nn.init.zeros_(mod[-1].bias)
+
+        if self.norm_per_visit and self.topology_kind == "sandwich":
+            self.visit_norms = nn.ModuleList(
+                [
+                    nn.ModuleList(
+                        [
+                            nn.ModuleList(
+                                [
+                                    _make_norm(self.norm_type, self.hidden_size, elementwise_affine=True),
+                                    _make_norm(self.norm_type, self.hidden_size, elementwise_affine=True),
+                                ]
+                            )
+                            for _ in range(self.core_depth)
+                        ]
+                    )
+                    for _ in range(self.visit_capacity)
+                ]
+            )
 
     def unpatchify(self, x: torch.Tensor) -> torch.Tensor:
         c = self.out_channels
@@ -209,33 +323,82 @@ class LoopedSiT(nn.Module):
         cond: torch.Tensor,
         step: LoopStep,
         *,
+        anchor_state: Optional[torch.Tensor] = None,
         record_trace: bool = False,
     ) -> tuple[torch.Tensor, Optional[dict[str, float]]]:
-        """Run one pass of `self.core` with explicit scale_scope semantics."""
+        """Run one pass of `self.core` with explicit scale_scope, conditioning, reinjection & gate semantics."""
         if self.topology_kind == "dense":
             raise RuntimeError("Dense topology does not support recurrent_step")
 
         state_in = state
+        if anchor_state is not None and step.round_index > 1 and self.reinject_proj is not None:
+            if self.input_reinjection_kind == "add":
+                state = state + self.reinject_proj(anchor_state)
+            elif self.input_reinjection_kind == "gated_add" and self.reinject_gate is not None:
+                gate = torch.sigmoid(self.reinject_gate(cond)).unsqueeze(1)
+                state = state + gate * self.reinject_proj(anchor_state)
+
+        step_cond = cond
+        if self.loop_cond_embedder is not None:
+            if self.loop_condition_kind == "round_sinusoidal":
+                coord = torch.full((state.shape[0],), float(step.round_index), device=state.device, dtype=state.dtype)
+            else:
+                s_val = float(step.depth_coordinate if step.depth_coordinate is not None else step.round_index / max(1, step.num_rounds))
+                coord = torch.full((state.shape[0],), s_val * 1000.0, device=state.device, dtype=state.dtype)
+            step_cond = cond + self.loop_cond_embedder(coord)
+
+        g_attn_mult: float | torch.Tensor = 1.0
+        g_mlp_mult: float | torch.Tensor = 1.0
+        gate_diag: dict[str, float] = {}
+        if self.adaptive_gate_module is not None:
+            ga, gm = self.adaptive_gate_module(state, step_cond)
+            g_attn_mult, g_mlp_mult = ga, gm
+            if record_trace:
+                gate_diag["gate_attn_mean"] = float(ga.detach().mean().item())
+                gate_diag["gate_mlp_mean"] = float(gm.detach().mean().item())
+
+        v_idx = min(step.round_index - 1, self.visit_capacity - 1)
         rope = self._rope_tables()
         if step.scale_scope == "sublayer":
-            for block in self.core:
+            for b_idx, block in enumerate(self.core):
+                n1_ov = self.visit_norms[v_idx][b_idx][0] if self.visit_norms is not None else None
+                n2_ov = self.visit_norms[v_idx][b_idx][1] if self.visit_norms is not None else None
+                ad_ov = self.visit_adaln[v_idx][b_idx] if self.visit_adaln is not None else None
                 state = block(
                     state,
-                    cond,
-                    residual_scale_attn=step.residual_alpha_attn,
-                    residual_scale_mlp=step.residual_alpha_mlp,
+                    step_cond,
+                    residual_scale_attn=step.residual_alpha_attn * g_attn_mult,
+                    residual_scale_mlp=step.residual_alpha_mlp * g_mlp_mult,
                     rope_cos_sin=rope,
+                    norm1_override=n1_ov,
+                    norm2_override=n2_ov,
+                    adaln_override=ad_ov,
                 )
         elif step.scale_scope == "whole_core":
             h = state
-            for block in self.core:
-                h = block(h, cond, residual_scale_attn=1.0, residual_scale_mlp=1.0, rope_cos_sin=rope)
+            for b_idx, block in enumerate(self.core):
+                n1_ov = self.visit_norms[v_idx][b_idx][0] if self.visit_norms is not None else None
+                n2_ov = self.visit_norms[v_idx][b_idx][1] if self.visit_norms is not None else None
+                ad_ov = self.visit_adaln[v_idx][b_idx] if self.visit_adaln is not None else None
+                h = block(
+                    h,
+                    step_cond,
+                    residual_scale_attn=1.0,
+                    residual_scale_mlp=1.0,
+                    rope_cos_sin=rope,
+                    norm1_override=n1_ov,
+                    norm2_override=n2_ov,
+                    adaln_override=ad_ov,
+                )
             alpha = 0.5 * (step.residual_alpha_attn + step.residual_alpha_mlp)
-            state = state + alpha * (h - state)
+            g_core = 0.5 * (g_attn_mult + g_mlp_mult) if isinstance(g_attn_mult, torch.Tensor) else 1.0
+            state = state + (alpha * g_core) * (h - state)
         else:
             raise ValueError(f"Unsupported scale_scope: {step.scale_scope!r}")
 
         stats = compute_residual_step_stats(state_in, state) if record_trace else None
+        if stats is not None and gate_diag:
+            stats.update(gate_diag)
         return state, stats
 
     def readout(self, state: torch.Tensor, cond: torch.Tensor) -> torch.Tensor:
@@ -268,6 +431,7 @@ class LoopedSiT(nn.Module):
             scale_rule=resolved_rule,
             alpha=resolved_alpha,
             depth_grid=self.default_depth_grid if depth_grid is None else depth_grid,
+            loop_condition_budget_dependent=(self.loop_condition_kind == "depth_coordinate"),
             request_kind=request_kind,
             requested_prefix_rounds=requested_prefix_rounds,
         )
@@ -284,6 +448,7 @@ class LoopedSiT(nn.Module):
         dropout_generator: Optional[torch.Generator] = None,
         record_trace: bool = False,
         return_feature_taps: bool = False,
+        record_initial_readout: bool = False,
     ) -> ModelOutput:
         if loop_plan is None:
             loop_plan = self.make_plan(num_rounds=num_rounds)
@@ -297,16 +462,28 @@ class LoopedSiT(nn.Module):
             force_drop_ids=force_drop_ids,
             dropout_generator=dropout_generator,
         )
+        anchor_state = state
 
         prefix_predictions: dict[int, torch.Tensor] = {}
+        initial_prediction: Optional[torch.Tensor] = None
         feature_taps: dict[str, torch.Tensor] = {}
         round_traces: list[dict[str, Any]] = []
         prefix_set = set(loop_plan.requested_prefix_rounds)
         readout_calls = 0
 
+        if record_initial_readout and self.topology_kind == "sandwich":
+            initial_prediction = self.readout(state, cond)
+            readout_calls += 1
+
         if self.topology_kind == "sandwich":
             for step in loop_plan.steps:
-                state, step_stats = self.recurrent_step(state, cond, step, record_trace=record_trace)
+                state, step_stats = self.recurrent_step(
+                    state,
+                    cond,
+                    step,
+                    anchor_state=anchor_state,
+                    record_trace=record_trace,
+                )
                 if record_trace and step_stats is not None:
                     round_traces.append({"round": step.round_index, **step_stats})
                 if return_feature_taps:
@@ -344,6 +521,7 @@ class LoopedSiT(nn.Module):
             prediction_type=self.prediction_type,
             final_prediction=final_prediction,
             prefix_predictions=prefix_predictions,
+            initial_prediction=initial_prediction,
             feature_taps=feature_taps,
             trace_metadata=trace_meta,
             cost_events=cost_events,
@@ -442,6 +620,7 @@ def build_model_from_config(cfg: dict[str, Any]) -> LoopedSiT:
     res = m["residual"]
     data = cfg["data"]
     latent_h = int(data["latent_shape"][1])
+    sharing = m.get("sharing", {})
     return LoopedSiT(
         topology_kind=topo["kind"],
         depth=topo.get("depth"),
@@ -467,4 +646,10 @@ def build_model_from_config(cfg: dict[str, Any]) -> LoopedSiT:
         default_scale_rule=str(res["rule"]),
         default_alpha=res.get("alpha"),
         default_depth_grid=str(cfg["loop_train"].get("depth_grid", "none")),
+        adaptive_gate=bool(res.get("adaptive_gate", False)),
+        loop_condition_kind=str(m.get("loop_condition", {}).get("kind", "none")),
+        input_reinjection=str(m.get("state", {}).get("input_reinjection", "none")),
+        visit_capacity=int(sharing.get("visit_capacity", 8)),
+        adaln_per_visit=bool(sharing.get("adaln_per_visit", False)),
+        norm_per_visit=bool(sharing.get("norm_per_visit", False)),
     )

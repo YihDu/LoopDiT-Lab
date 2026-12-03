@@ -34,7 +34,9 @@ VALID_RESIDUAL_RULES = {"constant", "inv_total_rounds"}
 VALID_NORMS = {"layernorm", "rmsnorm"}
 VALID_FFNS = {"gelu", "swiglu"}
 VALID_POS_EMBEDS = {"sincos_2d", "rope_2d"}
-VALID_PREFIX_KINDS = {"none", "prefix_full_target"}
+VALID_LOOP_COND_KINDS = {"none", "round_sinusoidal", "depth_coordinate"}
+VALID_REINJECTION_KINDS = {"none", "add", "gated_add"}
+VALID_PREFIX_KINDS = {"none", "prefix_full_target", "depth_trajectory", "intra_loop_self_distill"}
 VALID_DENOISING_NORM = {"sum_to_one", "sum"}
 
 
@@ -228,7 +230,7 @@ def validate_config(
     else:
         raise ConfigError(f"Unknown model.topology.kind: {kind!r}")
 
-    # 3. Residual scaling contract
+    # 3. Residual, sharing, condition & state contracts
     res = model["residual"]
     if res.get("scope") not in VALID_RESIDUAL_SCOPES:
         raise ConfigError(f"Invalid model.residual.scope: {res.get('scope')!r}")
@@ -241,6 +243,22 @@ def validate_config(
     elif rule == "inv_total_rounds":
         if res.get("alpha") is not None:
             raise ConfigError("inv_total_rounds residual rule must set alpha=null")
+
+    lc_kind = model.get("loop_condition", {}).get("kind", "none")
+    if lc_kind not in VALID_LOOP_COND_KINDS:
+        raise ConfigError(f"Invalid model.loop_condition.kind: {lc_kind!r}")
+    if lc_kind == "depth_coordinate" and cfg["loop_train"].get("depth_grid", "none") == "none":
+        raise ConfigError("loop_condition.kind='depth_coordinate' requires loop_train.depth_grid='uniform'")
+
+    reinj = model.get("state", {}).get("input_reinjection", "none")
+    if reinj not in VALID_REINJECTION_KINDS:
+        raise ConfigError(f"Invalid model.state.input_reinjection: {reinj!r}")
+
+    sharing = model.get("sharing", {})
+    if sharing:
+        vcap = sharing.get("visit_capacity", 8)
+        if not isinstance(vcap, int) or vcap < 1:
+            raise ConfigError(f"model.sharing.visit_capacity must be int >= 1, got {vcap!r}")
 
     # 4. Objective contract
     obj = cfg["objective"]
