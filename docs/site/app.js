@@ -32,9 +32,9 @@
     questionsById: {},
     view: "overview",
     archMode: "loop", // "dense" | "loop"
-    archK: 2,
+    archK: 2, // 1 | 2 | 3 | 4 | "adaptive"
     animPlaying: true,
-    currentVisit: 1,
+    traceTick: 0,
     visitTimer: null,
     hoveredHotspot: null,
     activeQuestion: "Q0",
@@ -148,7 +148,7 @@
     document.querySelectorAll("[data-arch-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.archMode = btn.getAttribute("data-arch-mode");
-        state.currentVisit = 1;
+        state.traceTick = 0;
         document.querySelectorAll("[data-arch-mode]").forEach((b) => {
           b.classList.toggle("is-active", b === btn);
         });
@@ -160,8 +160,9 @@
 
     document.querySelectorAll("[data-k]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.archK = Number(btn.getAttribute("data-k"));
-        state.currentVisit = 1;
+        const raw = btn.getAttribute("data-k");
+        state.archK = raw === "adaptive" ? "adaptive" : Number(raw);
+        state.traceTick = 0;
         document.querySelectorAll("[data-k]").forEach((b) => {
           b.classList.toggle("is-active", b === btn);
         });
@@ -180,21 +181,52 @@
     const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reduceMotion) {
       state.visitTimer = window.setInterval(() => {
-        if (!state.animPlaying || state.view !== "overview" || state.archMode !== "loop") return;
-        state.currentVisit = (state.currentVisit % state.archK) + 1;
-        updateVisitBadgeInDom();
-      }, 1350);
+        if (!state.animPlaying || state.view !== "overview") return;
+        state.traceTick += 1;
+        updateTracerInDom();
+      }, 950);
     }
   }
 
-  function updateVisitBadgeInDom() {
-    const labelEl = document.getElementById("svg-visit-counter");
-    if (labelEl) {
-      labelEl.textContent = `当前步内迭代 k = ${state.currentVisit} / ${state.archK}`;
+  function getTraceSchedule() {
+    const colLabels = ["t = 0.85", "t = 0.40", "t = 0.08"];
+    if (state.archMode === "dense") {
+      const steps = [];
+      for (let c = 0; c < 3; c++) {
+        for (let seg = 0; seg < 4; seg++) {
+          steps.push({
+            col: c,
+            key: `dense-${c}-${seg}`,
+            text: `当前信号：${colLabels[c]}，顺序前向 L${seg * 3 + 1}–L${seg * 3 + 3}`,
+          });
+        }
+      }
+      return steps;
     }
-    document.querySelectorAll("[data-visit-pip]").forEach((pip) => {
-      const idx = Number(pip.getAttribute("data-visit-pip"));
-      pip.setAttribute("fill", idx === state.currentVisit ? "var(--cyan)" : "var(--line-strong)");
+    const colKs = state.archK === "adaptive" ? [2, 4, 2] : [state.archK, state.archK, state.archK];
+    const steps = [];
+    for (let c = 0; c < 3; c++) {
+      steps.push({ col: c, key: `pre-${c}`, text: `当前信号：${colLabels[c]}，前置缓冲 Prelude (P=2)` });
+      for (let r = 1; r <= colKs[c]; r++) {
+        steps.push({
+          col: c,
+          key: `core-${c}-${r}`,
+          text: `当前信号：${colLabels[c]}，共享核心第 ${r} / ${colKs[c]} 轮`,
+        });
+      }
+      steps.push({ col: c, key: `coda-${c}`, text: `当前信号：${colLabels[c]}，后置 Coda 与速度读出` });
+    }
+    return steps;
+  }
+
+  function updateTracerInDom() {
+    const sched = getTraceSchedule();
+    const cur = sched[state.traceTick % sched.length];
+    if (!cur) return;
+    const statusEl = document.getElementById("svg-trace-status");
+    if (statusEl) statusEl.textContent = cur.text;
+    document.querySelectorAll("[data-trace-key]").forEach((el) => {
+      el.classList.toggle("is-active-step", el.getAttribute("data-trace-key") === cur.key);
     });
   }
 
@@ -209,12 +241,12 @@
       const genF = d12 ? fmtFlops(d12.gen_flops_per_sample) : "605 GFLOPs";
       strip.innerHTML = `
         <div class="readout-cell">
-          <span class="readout-label">拓扑结构</span>
-          <span class="readout-val">12 层顺序独享</span>
+          <span class="readout-label">纵轴块结构</span>
+          <span class="readout-val">12 层独享块</span>
         </div>
         <div class="readout-cell">
-          <span class="readout-label">物理层 / 单步执行层</span>
-          <span class="readout-val">12 层 / 12 层</span>
+          <span class="readout-label">物理层 / 等效执行层</span>
+          <span class="readout-val">12 / 12</span>
         </div>
         <div class="readout-cell">
           <span class="readout-label">非嵌入骨干参数</span>
@@ -225,19 +257,21 @@
           <span class="readout-val">${genF}</span>
         </div>`;
     } else {
-      const k = state.archK;
-      const execBlocks = 2 + 4 * k + 2;
+      const isAdaptive = state.archK === "adaptive";
+      const meanK = isAdaptive ? (2 + 4 + 2) / 3 : Number(state.archK);
+      const execBlocks = Math.round((2 + 4 * meanK + 2) * 10) / 10;
       const nonEmb = s2 ? fmtM(s2.unique_non_embedding_params) : "18.91M";
       const baseGen = s2 ? s2.gen_flops_per_sample * (execBlocks / 12.0) : 605e9 * (execBlocks / 12.0);
-      const blockDelta = execBlocks === 12 ? "与 12 层基线等深" : `${execBlocks > 12 ? "+" : ""}${execBlocks - 12} 层`;
+      const topoText = isAdaptive ? "P=2, Core=4×K(t), Q=2" : `P=2, Core=4×${state.archK}, Q=2`;
+      const deltaText = isAdaptive ? "中噪加深至 K=4" : execBlocks === 12 ? "与 12 层等深" : `${execBlocks > 12 ? "+" : ""}${execBlocks - 12} 层`;
       strip.innerHTML = `
         <div class="readout-cell">
-          <span class="readout-label">三明治拓扑</span>
-          <span class="readout-val">P=2, Core=4×${k}, Q=2</span>
+          <span class="readout-label">纵轴三明治拓扑</span>
+          <span class="readout-val">${topoText}</span>
         </div>
         <div class="readout-cell">
-          <span class="readout-label">物理层 / 等效执行层</span>
-          <span class="readout-val">8 层 / ${execBlocks} 层</span><span class="readout-delta">${blockDelta}</span>
+          <span class="readout-label">物理层 / 平均执行层</span>
+          <span class="readout-val">8 / ${execBlocks}</span><span class="readout-delta">${deltaText}</span>
         </div>
         <div class="readout-cell">
           <span class="readout-label">非嵌入骨干参数</span>
@@ -281,172 +315,329 @@
     ).join("");
   }
 
+  function renderLatentMosaic(x, y, stageIdx) {
+    // 4x4 deterministic latent denoising progression: 0=noisy, 1=coarse, 2=structured, 3=clean
+    const patterns = [
+      [0.82, 0.15, 0.65, 0.22, 0.28, 0.78, 0.12, 0.71, 0.68, 0.24, 0.85, 0.18, 0.16, 0.62, 0.30, 0.75],
+      [0.24, 0.48, 0.44, 0.20, 0.38, 0.76, 0.72, 0.34, 0.35, 0.74, 0.80, 0.30, 0.22, 0.42, 0.46, 0.25],
+      [0.14, 0.36, 0.36, 0.14, 0.32, 0.86, 0.86, 0.32, 0.32, 0.86, 0.86, 0.32, 0.14, 0.36, 0.36, 0.14],
+      [0.08, 0.24, 0.24, 0.08, 0.24, 0.94, 0.94, 0.24, 0.24, 0.94, 0.94, 0.24, 0.08, 0.24, 0.24, 0.08],
+    ];
+    const pat = patterns[stageIdx] || patterns[0];
+    const cell = 6.5;
+    let out = `<rect x="${x - 2}" y="${y - 2}" width="${cell * 4 + 4}" height="${cell * 4 + 4}" rx="3" fill="var(--surface)" stroke="var(--line-strong)" />`;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const op = pat[r * 4 + c];
+        const fill = stageIdx === 3 ? "var(--cyan)" : "var(--cobalt)";
+        out += `<rect x="${(x + c * cell).toFixed(1)}" y="${(y + r * cell).toFixed(1)}" width="${cell - 0.8}" height="${cell - 0.8}" rx="1" fill="${fill}" fill-opacity="${op}" />`;
+      }
+    }
+    return out;
+  }
+
+  function renderBlockAnatomyInset(isLoop) {
+    const x0 = 696;
+    const w = 266;
+    return `
+      <!-- 右侧放大插图：单个 DiT / Looped-DiT Block 内部解剖 -->
+      <g>
+        <rect x="${x0}" y="22" width="${w}" height="388" rx="6" fill="var(--panel)" stroke="var(--line-strong)" stroke-width="1.2" />
+        <text x="${x0 + 14}" y="44" fill="var(--carbon)" font-size="12.5" font-weight="600">${isLoop ? "共享核心 Block 内部结构" : "标准 DiT Block 内部结构"}</text>
+        <text x="${x0 + 14}" y="60" fill="var(--muted)" font-size="11">点击模块可跳转至对应研究问题</text>
+
+        <!-- 底部输入 h_{k-1} -->
+        <text x="${x0 + 170}" y="395" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="11.5" font-weight="600">${isLoop ? "h_{k-1}" : "h_{l-1}"}</text>
+        <line x1="${x0 + 170}" y1="380" x2="${x0 + 170}" y2="352" stroke="var(--cobalt)" stroke-width="1.5" marker-end="url(#arr-cobalt)" />
+
+        ${
+          isLoop
+            ? `
+          <!-- Q2 前置锚点重注 + h0 -->
+          <g class="svg-hotspot" data-hotspot-q="Q2">
+            <rect x="${x0 + 12}" y="352" width="114" height="36" rx="4" fill="var(--surface)" stroke="var(--cyan)" stroke-width="1.2" class="hs-frame" />
+            <text x="${x0 + 69}" y="368" text-anchor="middle" fill="var(--cyan)" font-size="10.5" font-weight="600">Q2 锚点重注</text>
+            <text x="${x0 + 69}" y="382" text-anchor="middle" fill="var(--muted)" font-family="var(--font-mono)" font-size="10">+ proj(h₀)</text>
+            <line x1="${x0 + 126}" y1="370" x2="${x0 + 162}" y2="370" stroke="var(--cyan)" stroke-width="1.3" stroke-dasharray="3 2" marker-end="url(#arr-cyan)" />
+          </g>`
+            : ""
+        }
+
+        <!-- 左侧 adaLN-Zero 条件调制柱 (Q1) -->
+        <g class="svg-hotspot" data-hotspot-q="Q1">
+          <rect x="${x0 + 12}" y="138" width="76" height="178" rx="4" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.2" class="hs-frame" />
+          <text x="${x0 + 50}" y="198" text-anchor="middle" fill="var(--cobalt)" font-family="var(--font-mono)" font-size="11" font-weight="600">adaLN</text>
+          <text x="${x0 + 50}" y="215" text-anchor="middle" fill="var(--carbon)" font-size="10.5">t, y 条件</text>
+          <text x="${x0 + 50}" y="232" text-anchor="middle" fill="var(--muted)" font-size="10">${isLoop ? "Q1 逐轮调制" : "Q0 标配"}</text>
+          <text x="${x0 + 50}" y="247" text-anchor="middle" fill="var(--muted)" font-size="10">${isLoop ? "或轮次编码" : "γ, β, α"}</text>
+          <line x1="${x0 + 88}" y1="184" x2="${x0 + 104}" y2="184" stroke="var(--cobalt)" stroke-width="1.2" marker-end="url(#arr-cobalt)" />
+          <line x1="${x0 + 88}" y1="286" x2="${x0 + 104}" y2="286" stroke="var(--cobalt)" stroke-width="1.2" marker-end="url(#arr-cobalt)" />
+        </g>
+
+        <!-- Sublayer 1: Norm + Self-Attention (Q0/Q1) -->
+        <g class="svg-hotspot" data-hotspot-q="Q0">
+          <rect x="${x0 + 108}" y="274" width="144" height="72" rx="4" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.3" class="hs-frame" />
+          <text x="${x0 + 180}" y="294" text-anchor="middle" fill="var(--muted)" font-size="10">RMSNorm / Per-Visit Norm</text>
+          <line x1="${x0 + 118}" y1="302" x2="${x0 + 242}" y2="302" stroke="var(--line)" />
+          <text x="${x0 + 180}" y="320" text-anchor="middle" fill="var(--carbon)" font-size="12" font-weight="600">Self-Attention</text>
+          <text x="${x0 + 180}" y="336" text-anchor="middle" fill="var(--cobalt)" font-family="var(--font-mono)" font-size="10">Q0: 2D-RoPE &amp; QK-Norm</text>
+        </g>
+
+        <!-- Q2 自适应残差阻尼门控 (Attention 出口) -->
+        <g class="svg-hotspot" data-hotspot-q="Q2">
+          <rect x="${x0 + 108}" y="236" width="144" height="28" rx="4" fill="${isLoop ? "var(--cyan-wash)" : "var(--surface)"}" stroke="${isLoop ? "var(--cyan)" : "var(--line-strong)"}" stroke-width="1.2" class="hs-frame" />
+          <text x="${x0 + 180}" y="254" text-anchor="middle" fill="${isLoop ? "var(--cyan)" : "var(--graphite)"}" font-family="var(--font-mono)" font-size="10.5" font-weight="600">${isLoop ? "Q2: × α · g(h) 阻尼门控" : "残差相加 ⊕ (α=1.0)"}</text>
+        </g>
+        <line x1="${x0 + 180}" y1="274" x2="${x0 + 180}" y2="266" stroke="var(--cyan)" stroke-width="1.3" />
+        <line x1="${x0 + 180}" y1="236" x2="${x0 + 180}" y2="222" stroke="var(--cyan)" stroke-width="1.3" marker-end="url(#arr-cyan)" />
+
+        <!-- Sublayer 2: FFN / SwiGLU / MoE / MoT (Q5) -->
+        <g class="svg-hotspot" data-hotspot-q="Q5">
+          <rect x="${x0 + 108}" y="144" width="144" height="74" rx="4" fill="var(--surface)" stroke="var(--violet)" stroke-width="1.3" class="hs-frame" />
+          <text x="${x0 + 180}" y="164" text-anchor="middle" fill="var(--muted)" font-size="10">Norm → Feed-Forward</text>
+          <line x1="${x0 + 118}" y1="172" x2="${x0 + 242}" y2="172" stroke="var(--line)" />
+          <text x="${x0 + 180}" y="191" text-anchor="middle" fill="var(--carbon)" font-size="12" font-weight="600">SwiGLU / MLP</text>
+          <text x="${x0 + 180}" y="208" text-anchor="middle" fill="var(--violet)" font-size="10.5" font-weight="600">Q5: 稀疏 MoE / 双塔 MoT</text>
+        </g>
+
+        <!-- Q2 自适应残差阻尼门控 (FFN 出口) -->
+        <g class="svg-hotspot" data-hotspot-q="Q2">
+          <rect x="${x0 + 108}" y="106" width="144" height="28" rx="4" fill="${isLoop ? "var(--cyan-wash)" : "var(--surface)"}" stroke="${isLoop ? "var(--cyan)" : "var(--line-strong)"}" stroke-width="1.2" class="hs-frame" />
+          <text x="${x0 + 180}" y="124" text-anchor="middle" fill="${isLoop ? "var(--cyan)" : "var(--graphite)"}" font-family="var(--font-mono)" font-size="10.5" font-weight="600">${isLoop ? "Q2: × α · g(h) 阻尼门控" : "残差相加 ⊕ (α=1.0)"}</text>
+        </g>
+        <line x1="${x0 + 180}" y1="144" x2="${x0 + 180}" y2="136" stroke="var(--cyan)" stroke-width="1.3" />
+        <line x1="${x0 + 180}" y1="106" x2="${x0 + 180}" y2="86" stroke="var(--cobalt)" stroke-width="1.5" marker-end="url(#arr-cobalt)" />
+
+        <!-- 顶部输出 h_k -->
+        <text x="${x0 + 180}" y="78" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="11.5" font-weight="600">${isLoop ? "h_k（返回下一轮或送入 Coda）" : "h_l（送入下一独享层）"}</text>
+      </g>`;
+  }
+
   function renderSchematicSvg() {
     const wrap = document.getElementById("arch-canvas-wrap");
     wrap.classList.toggle("is-paused", !state.animPlaying);
 
-    if (state.archMode === "dense") {
-      wrap.innerHTML = `
-      <svg viewBox="0 0 920 300" role="img" aria-label="标准顺序 DiT 原理图">
-        <defs>
-          <marker id="arr-cobalt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--cobalt)" />
-          </marker>
-          <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--muted)" />
-          </marker>
-        </defs>
+    const isLoop = state.archMode === "loop";
+    const colXs = [148, 326, 504];
+    const colLabels = [
+      { t: "t = 0.85", stage: "高噪构图" },
+      { t: "t = 0.40", stage: "中噪语义" },
+      { t: "t = 0.08", stage: "低噪细节" },
+    ];
+    const colKs = state.archK === "adaptive" ? [2, 4, 2] : [Number(state.archK), Number(state.archK), Number(state.archK)];
+    const sched = getTraceSchedule();
+    const curTrace = sched[state.traceTick % sched.length];
 
-        <!-- 外层扩散去噪环 (Q4) -->
-        <g class="svg-hotspot" data-hotspot-q="Q4">
-          <path d="M 790 132 L 790 42 L 130 42 L 130 132" fill="none" stroke="var(--cobalt)" stroke-width="1.6" class="signal-line-outer hs-frame" marker-end="url(#arr-cobalt)" />
-          <rect x="310" y="24" width="300" height="32" rx="4" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.2" class="hs-frame" />
-          <text x="460" y="44" text-anchor="middle" fill="var(--cobalt)" font-size="12" font-weight="600">Q4 外层扩散采样环：t 从 1 到 0 共 NFE 步</text>
-        </g>
+    let columnsSvg = "";
+    let stepArrowsSvg = "";
+    let zoomAnchorY1 = 150;
+    let zoomAnchorY2 = 240;
 
-        <!-- 主干公平框 (Q0) -->
-        <g class="svg-hotspot" data-hotspot-q="Q0">
-          <rect x="92" y="84" width="736" height="174" rx="6" fill="var(--panel)" stroke="var(--line-strong)" stroke-width="1.3" class="hs-frame" />
-          <text x="110" y="106" fill="var(--graphite)" font-family="var(--font-mono)" font-size="11.5" font-weight="600">Q0 标准基线框：Classic SiT 或 Modern SiT (RoPE + RMSNorm + SwiGLU)</text>
-        </g>
+    if (!isLoop) {
+      // Standard Dense DiT: 12 independent blocks stacked vertically in each timestep column
+      const colW = 104;
+      const blkH = 16;
+      const blkGap = 3.2;
+      const baseBottom = 324;
+      const topY = baseBottom - 12 * (blkH + blkGap) - 24;
 
-        <!-- 输入 x_t -->
-        <rect x="16" y="142" width="64" height="54" rx="4" fill="var(--surface)" stroke="var(--line-strong)" />
-        <text x="48" y="166" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="12" font-weight="600">x_t, y</text>
-        <text x="48" y="183" text-anchor="middle" fill="var(--muted)" font-size="10.5">含噪潜变量</text>
+      colXs.forEach((cx, cIdx) => {
+        const xLeft = cx - colW / 2;
+        let blocksHtml = "";
+        for (let b = 0; b < 12; b++) {
+          const y = baseBottom - (b + 1) * (blkH + blkGap);
+          const seg = Math.floor(b / 3);
+          const fillAlpha = (0.04 + (b / 12) * 0.14).toFixed(2);
+          blocksHtml += `
+            <rect x="${xLeft}" y="${y.toFixed(1)}" width="${colW}" height="${blkH}" rx="2.5"
+              fill="var(--cobalt)" fill-opacity="${fillAlpha}" stroke="var(--cobalt)" stroke-width="0.95"
+              class="blk-cell blk-cell-dense hs-frame" data-trace-key="dense-${cIdx}-${seg}" />
+            <text x="${cx}" y="${(y + 11.5).toFixed(1)}" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="9.5">DiT Block L${b + 1}</text>`;
+        }
+        // Readout cap at top
+        blocksHtml += `
+          <rect x="${xLeft}" y="${topY.toFixed(1)}" width="${colW}" height="20" rx="3" fill="var(--surface)" stroke="var(--line-strong)" />
+          <text x="${cx}" y="${(topY + 13.5).toFixed(1)}" text-anchor="middle" fill="var(--graphite)" font-family="var(--font-mono)" font-size="10">Readout v̂</text>`;
 
-        <line x1="80" y1="169" x2="114" y2="169" stroke="var(--cobalt)" stroke-width="1.6" class="signal-line" marker-end="url(#arr-cobalt)" />
+        columnsSvg += `
+          <g class="svg-hotspot" data-hotspot-q="Q0">
+            ${blocksHtml}
+          </g>`;
 
-        <!-- 12 层顺序独享块 -->
-        ${Array.from({ length: 12 }, (_, idx) => {
-          const x = 120 + idx * 48;
-          return `
-            <g>
-              <rect x="${x}" y="130" width="40" height="78" rx="3" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.2" />
-              <text x="${x + 20}" y="165" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="11" font-weight="600">L${idx + 1}</text>
-              <text x="${x + 20}" y="184" text-anchor="middle" fill="var(--muted)" font-size="9.5">独享</text>
+        if (cIdx < 2) {
+          const nextX = colXs[cIdx + 1] - colW / 2;
+          stepArrowsSvg += `
+            <path d="M ${xLeft + colW} ${(topY + 10).toFixed(1)} C ${cx + 96} ${(topY + 10).toFixed(1)}, ${colXs[cIdx + 1] - 96} ${baseBottom - 12}, ${nextX - 4} ${baseBottom - 12}"
+              fill="none" stroke="var(--cobalt)" stroke-width="1.5" class="signal-line-outer" marker-end="url(#arr-cobalt)" />`;
+        } else {
+          // Final arrow to x_0
+          stepArrowsSvg += `
+            <path d="M ${xLeft + colW} ${(topY + 10).toFixed(1)} L 632 ${(topY + 10).toFixed(1)} L 632 344"
+              fill="none" stroke="var(--cobalt)" stroke-width="1.5" class="signal-line-outer" marker-end="url(#arr-cobalt)" />`;
+        }
+      });
+    } else {
+      // Looped DiT: Prelude (P=2) + Shared Core (C=4) unrolled K times + Coda (Q=2) + Readout
+      const colW = 108;
+      const baseBottom = 326;
+      const preH = 26;
+      const roundH = 40;
+      const roundGap = 6;
+      const codaH = 26;
+
+      colXs.forEach((cx, cIdx) => {
+        const xLeft = cx - colW / 2;
+        const k = colKs[cIdx];
+        const preY = baseBottom - preH;
+
+        // Prelude (Q1)
+        let colHtml = `
+          <g class="svg-hotspot" data-hotspot-q="Q1">
+            <rect x="${xLeft}" y="${preY}" width="${colW}" height="${preH}" rx="3" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.2" class="blk-cell hs-frame" data-trace-key="pre-${cIdx}" />
+            <text x="${cx}" y="${preY + 16.5}" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="10" font-weight="600">Prelude (P=2)</text>
+          </g>`;
+
+        // Shared Core unrolled K times vertically along the Block Depth axis
+        const coreBottomY = preY - 6;
+        let lastRoundTop = coreBottomY;
+        for (let r = 1; r <= k; r++) {
+          const ry = coreBottomY - r * roundH - (r - 1) * roundGap;
+          lastRoundTop = ry;
+          // 4 subtle internal bars showing C=4 shared Transformer blocks
+          const microBars = [0, 1, 2, 3]
+            .map(
+              (m) =>
+                `<rect x="${xLeft + 7}" y="${(ry + 18 + m * 4.6).toFixed(1)}" width="${colW - 14}" height="3" rx="1" fill="var(--cyan)" fill-opacity="0.28" />`
+            )
+            .join("");
+          colHtml += `
+            <g class="svg-hotspot" data-hotspot-q="${r === 1 ? "Q1" : "Q2"}">
+              <rect x="${xLeft}" y="${ry}" width="${colW}" height="${roundH}" rx="3.5" fill="var(--surface)" stroke="var(--cyan)" stroke-width="1.4" class="blk-cell hs-frame" data-trace-key="core-${cIdx}-${r}" />
+              <text x="${cx}" y="${ry + 13}" text-anchor="middle" fill="var(--cyan)" font-family="var(--font-mono)" font-size="10" font-weight="600">Shared Core #${r}</text>
+              ${microBars}
             </g>`;
-        }).join("")}
+          if (r < k) {
+            // Vertical upward connector between rounds
+            colHtml += `<line x1="${cx}" y1="${ry}" x2="${cx}" y2="${ry - roundGap}" stroke="var(--cyan)" stroke-width="1.4" />`;
+          }
+          // Intermediate supervision tap (Q3) on column 1
+          if (cIdx === 1 && r < k) {
+            colHtml += `
+              <g class="svg-hotspot" data-hotspot-q="Q3">
+                <line x1="${xLeft + colW}" y1="${ry + roundH / 2}" x2="${xLeft + colW + 20}" y2="${ry + roundH / 2}" stroke="var(--emerald)" stroke-width="1.2" stroke-dasharray="3 2" />
+                <circle cx="${xLeft + colW + 22}" cy="${ry + roundH / 2}" r="3" fill="var(--emerald)" />
+              </g>`;
+          }
+        }
 
-        <line x1="696" y1="169" x2="726" y2="169" stroke="var(--cobalt)" stroke-width="1.6" class="signal-line" marker-end="url(#arr-cobalt)" />
+        // Curved recurrent loop-back arc on the left side of the Core stack
+        const coreTopY = lastRoundTop;
+        const arcX = xLeft - 14;
+        colHtml += `
+          <g class="svg-hotspot" data-hotspot-q="Q2">
+            <path d="M ${xLeft} ${coreTopY + 14} C ${arcX - 10} ${coreTopY + 14}, ${arcX - 10} ${coreBottomY - 14}, ${xLeft} ${coreBottomY - 14}"
+              fill="none" stroke="var(--cyan)" stroke-width="1.5" class="signal-line hs-frame" marker-end="url(#arr-cyan)" />
+            <text x="${arcX - 6}" y="${(coreTopY + coreBottomY) / 2 + 3}" text-anchor="end" fill="var(--cyan)" font-family="var(--font-mono)" font-size="10" font-weight="600">×${k}</text>
+          </g>`;
 
-        <!-- Readout -->
-        <rect x="730" y="136" width="82" height="66" rx="4" fill="var(--surface)" stroke="var(--line-strong)" />
-        <text x="771" y="164" text-anchor="middle" fill="var(--carbon)" font-size="12" font-weight="600">速度读出</text>
-        <text x="771" y="182" text-anchor="middle" fill="var(--muted)" font-family="var(--font-mono)" font-size="11">v_θ(x_t, t)</text>
+        // Coda + Readout on top of the unrolled Core stack (Q3)
+        const codaY = coreTopY - 6 - codaH;
+        colHtml += `
+          <g class="svg-hotspot" data-hotspot-q="Q3">
+            <rect x="${xLeft}" y="${codaY}" width="${colW}" height="${codaH}" rx="3" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.3" class="blk-cell hs-frame" data-trace-key="coda-${cIdx}" />
+            <text x="${cx}" y="${codaY + 16.5}" text-anchor="middle" fill="var(--emerald)" font-family="var(--font-mono)" font-size="10" font-weight="600">Coda + v̂_${k}</text>
+          </g>`;
 
-        <line x1="812" y1="169" x2="842" y2="169" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#arr-muted)" />
+        if (cIdx === 1 && k >= 2) {
+          colHtml += `
+            <g class="svg-hotspot" data-hotspot-q="Q3">
+              <text x="${xLeft + colW + 28}" y="${(coreTopY + coreBottomY) / 2 + 4}" fill="var(--emerald)" font-size="10.5" font-weight="600">Q3 监督</text>
+            </g>`;
+        }
 
-        <rect x="846" y="142" width="58" height="54" rx="4" fill="var(--surface)" stroke="var(--line-strong)" />
-        <text x="875" y="166" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="12" font-weight="600">x_0</text>
-        <text x="875" y="183" text-anchor="middle" fill="var(--muted)" font-size="10.5">去噪输出</text>
+        if (cIdx === 2) {
+          zoomAnchorY1 = coreTopY;
+          zoomAnchorY2 = coreBottomY;
+        }
 
-        <text x="460" y="242" text-anchor="middle" fill="var(--muted)" font-size="12">每步去噪仅单向穿过 L1–L12 一次：深度与参数量刚性绑定，推理时无法按需增减单步计算量。</text>
-      </svg>`;
-      bindHotspotInteractions();
-      return;
+        columnsSvg += colHtml;
+
+        // Horizontal Euler / SDE step arrow from top of column c to bottom of column c+1
+        if (cIdx < 2) {
+          const nextLeft = colXs[cIdx + 1] - colW / 2;
+          stepArrowsSvg += `
+            <path d="M ${xLeft + colW} ${codaY + 13} C ${cx + 96} ${codaY + 13}, ${colXs[cIdx + 1] - 96} ${preY + 13}, ${nextLeft - 4} ${preY + 13}"
+              fill="none" stroke="var(--cobalt)" stroke-width="1.5" class="signal-line-outer" marker-end="url(#arr-cobalt)" />`;
+        } else {
+          stepArrowsSvg += `
+            <path d="M ${xLeft + colW} ${codaY + 13} L 632 ${codaY + 13} L 632 344"
+              fill="none" stroke="var(--cobalt)" stroke-width="1.5" class="signal-line-outer" marker-end="url(#arr-cobalt)" />`;
+        }
+      });
     }
 
-    const k = state.archK;
-    const visitPips = Array.from({ length: k }, (_, i) => {
-      const cx = 420 + (i - (k - 1) / 2) * 16;
-      const active = i + 1 === state.currentVisit;
-      return `<circle cx="${cx}" cy="133" r="4.2" data-visit-pip="${i + 1}" fill="${active ? "var(--cyan)" : "var(--line-strong)"}" />`;
-    }).join("");
-
     wrap.innerHTML = `
-      <svg viewBox="0 0 920 356" role="img" aria-label="三明治循环 DiT 双层迭代原理图">
+      <svg viewBox="0 0 980 436" role="img" aria-label="二维时间步与网络深度 DiT 展开原理图">
         <defs>
+          <marker id="arr-axis" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--graphite)" />
+          </marker>
           <marker id="arr-cobalt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--cobalt)" />
           </marker>
           <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--cyan)" />
           </marker>
-          <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 9 5 L 0 9 z" fill="var(--emerald)" />
-          </marker>
         </defs>
 
-        <!-- 外层扩散去噪环 (Q4) -->
+        <!-- 顶部实时信号状态条 -->
+        <rect x="64" y="14" width="380" height="24" rx="4" fill="var(--panel)" stroke="var(--line)" />
+        <text x="76" y="30" id="svg-trace-status" fill="var(--cobalt)" font-family="var(--font-mono)" font-size="11" font-weight="600">${escapeHtml(curTrace ? curTrace.text : "")}</text>
+
+        <!-- 纵轴：Block 深度 -->
+        <line x1="54" y1="340" x2="54" y2="26" stroke="var(--graphite)" stroke-width="1.5" marker-end="url(#arr-axis)" />
+        <text x="20" y="186" text-anchor="middle" transform="rotate(-90 20 186)" fill="var(--graphite)" font-size="12" font-weight="600">纵轴：模型块深度（Block Depth）</text>
+
+        <!-- 横轴：Timestep t (Q4 热点) -->
         <g class="svg-hotspot" data-hotspot-q="Q4">
-          <path d="M 806 168 L 806 34 L 112 34 L 112 168" fill="none" stroke="var(--cobalt)" stroke-width="1.6" class="signal-line-outer hs-frame" marker-end="url(#arr-cobalt)" />
-          <rect x="288" y="16" width="344" height="32" rx="4" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.3" class="hs-frame" />
-          <text x="460" y="36" text-anchor="middle" fill="var(--cobalt)" font-size="12" font-weight="600">Q4 外层去噪环 (t: 1 → 0, NFE 步) 与步内 K 预算分配</text>
+          <line x1="54" y1="340" x2="664" y2="340" stroke="var(--graphite)" stroke-width="1.5" marker-end="url(#arr-axis)" />
+          <text x="356" y="424" text-anchor="middle" fill="var(--cobalt)" font-size="12" font-weight="600">横轴：扩散去噪时间步（Timestep t: 1 → 0，Q4 步内 K 与外层 NFE 耦合）</text>
         </g>
 
-        <!-- 主干公平基准框 (Q0) -->
-        <g class="svg-hotspot" data-hotspot-q="Q0">
-          <rect x="86" y="68" width="748" height="266" rx="6" fill="var(--panel)" stroke="var(--line-strong)" stroke-width="1.2" class="hs-frame" />
-          <text x="104" y="90" fill="var(--graphite)" font-family="var(--font-mono)" font-size="11.5" font-weight="600">Q0 双社区公平底座：对齐非嵌入参数、训练 FLOPs 与深宽比控制</text>
+        <!-- 三个时间步列下的潜变量演进缩略图 -->
+        ${colXs
+          .map(
+            (cx, i) => `
+          <g class="svg-hotspot" data-hotspot-q="Q4">
+            ${renderLatentMosaic(cx - 13, 352, i)}
+            <text x="${cx}" y="394" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">${colLabels[i].t}</text>
+            <text x="${cx}" y="407" text-anchor="middle" fill="var(--muted)" font-size="10">${colLabels[i].stage}</text>
+          </g>`
+          )
+          .join("")}
+
+        <!-- 最终干净输出 x_0 -->
+        <g>
+          ${renderLatentMosaic(619, 352, 3)}
+          <text x="632" y="394" text-anchor="middle" fill="var(--cyan)" font-family="var(--font-mono)" font-size="10.5" font-weight="600">x₀</text>
+          <text x="632" y="407" text-anchor="middle" fill="var(--muted)" font-size="10">干净输出</text>
         </g>
 
-        <!-- 输入含噪潜变量 -->
-        <rect x="14" y="170" width="58" height="54" rx="4" fill="var(--surface)" stroke="var(--line-strong)" />
-        <text x="43" y="194" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="12" font-weight="600">x_t, y</text>
-        <text x="43" y="211" text-anchor="middle" fill="var(--muted)" font-size="10.5">当前步输入</text>
-        <line x1="72" y1="197" x2="108" y2="197" stroke="var(--cobalt)" stroke-width="1.6" class="signal-line" marker-end="url(#arr-cobalt)" />
+        <!-- 右侧 Block 解剖连接虚线 -->
+        <line x1="${colXs[2] + 54}" y1="${zoomAnchorY1}" x2="696" y2="26" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="4 3" />
+        <line x1="${colXs[2] + 54}" y1="${zoomAnchorY2}" x2="696" y2="406" stroke="var(--line-strong)" stroke-width="1" stroke-dasharray="4 3" />
 
-        <!-- Q1 前置缓冲 Prelude -->
-        <g class="svg-hotspot" data-hotspot-q="Q1">
-          <rect x="112" y="152" width="124" height="90" rx="5" fill="var(--surface)" stroke="var(--cobalt)" stroke-width="1.4" class="hs-frame" />
-          <text x="174" y="176" text-anchor="middle" fill="var(--cobalt)" font-family="var(--font-mono)" font-size="11" font-weight="600">Q1 前置缓冲</text>
-          <text x="174" y="197" text-anchor="middle" fill="var(--carbon)" font-size="13" font-weight="600">Prelude (P=2)</text>
-          <text x="174" y="217" text-anchor="middle" fill="var(--muted)" font-size="11">非共享投影缓冲 h₀</text>
-        </g>
+        <!-- 跨时间步 ODE/SDE 跳转箭头 -->
+        ${stepArrowsSvg}
 
-        <line x1="236" y1="197" x2="284" y2="197" stroke="var(--cyan)" stroke-width="1.8" class="signal-line" marker-end="url(#arr-cyan)" />
+        <!-- 三列垂直堆叠的 DiT Blocks -->
+        ${columnsSvg}
 
-        <!-- 内层循环反馈弧 (k = 1..K) -->
-        <g class="svg-hotspot" data-hotspot-q="Q2">
-          <path d="M 552 152 C 552 102, 288 102, 288 152" fill="none" stroke="var(--cyan)" stroke-width="2" class="signal-line hs-frame" marker-end="url(#arr-cyan)" />
-          <rect x="332" y="98" width="176" height="24" rx="4" fill="var(--surface)" stroke="var(--cyan)" stroke-width="1.2" class="hs-frame" />
-          <text x="420" y="114" id="svg-visit-counter" text-anchor="middle" fill="var(--cyan)" font-family="var(--font-mono)" font-size="11" font-weight="600">当前步内迭代 k = ${state.currentVisit} / ${k}</text>
-          ${visitPips}
-        </g>
-
-        <!-- 共享循环核心 Shared Core -->
-        <g class="svg-hotspot" data-hotspot-q="Q1">
-          <rect x="288" y="146" width="264" height="104" rx="6" fill="var(--surface)" stroke="var(--cyan)" stroke-width="1.8" class="hs-frame" />
-          <text x="420" y="169" text-anchor="middle" fill="var(--cyan)" font-family="var(--font-mono)" font-size="11.5" font-weight="600">Shared Core (C=4 块权重共享 × ${k} 轮)</text>
-          <text x="420" y="190" text-anchor="middle" fill="var(--carbon)" font-size="12.5" font-weight="600">Q1 逐轮归一化 / adaLN / 轮次条件</text>
-        </g>
-
-        <!-- Core 内部插槽：Q5 稀疏容量 MoE & 双塔 MoT -->
-        <g class="svg-hotspot" data-hotspot-q="Q5">
-          <rect x="306" y="202" width="228" height="36" rx="4" fill="var(--violet-wash)" stroke="var(--violet)" stroke-width="1.2" class="hs-frame" />
-          <text x="420" y="224" text-anchor="middle" fill="var(--violet)" font-size="11.5" font-weight="600">Q5 容量与模态：内嵌稀疏 MoE / 双塔 MoT</text>
-        </g>
-
-        <!-- Q2 锚点特征 h0 重注与自适应残差门控 -->
-        <g class="svg-hotspot" data-hotspot-q="Q2">
-          <path d="M 174 242 L 174 294 L 420 294 L 420 250" fill="none" stroke="var(--cyan)" stroke-width="1.4" stroke-dasharray="4 3" class="hs-frame" marker-end="url(#arr-cyan)" />
-          <rect x="242" y="278" width="298" height="34" rx="4" fill="var(--surface)" stroke="var(--cyan)" stroke-width="1.2" class="hs-frame" />
-          <text x="391" y="299" text-anchor="middle" fill="var(--cyan)" font-size="11.5" font-weight="600">Q2 状态动力学：步长 α · 自适应阻尼门控 · h₀ 锚点重注</text>
-        </g>
-
-        <line x1="552" y1="197" x2="598" y2="197" stroke="var(--cyan)" stroke-width="1.8" class="signal-line" marker-end="url(#arr-cyan)" />
-
-        <!-- Q1/Q3 后置缓冲 Coda & 读出 -->
-        <g class="svg-hotspot" data-hotspot-q="Q3">
-          <rect x="602" y="152" width="136" height="90" rx="5" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.4" class="hs-frame" />
-          <text x="670" y="176" text-anchor="middle" fill="var(--emerald)" font-family="var(--font-mono)" font-size="11" font-weight="600">Q3 后置与读出</text>
-          <text x="670" y="197" text-anchor="middle" fill="var(--carbon)" font-size="13" font-weight="600">Coda (Q=2) + v̂_K</text>
-          <text x="670" y="217" text-anchor="middle" fill="var(--muted)" font-size="11">可变深度支撑</text>
-
-          <!-- 中间轮监督支路 -->
-          <path d="M 670 242 L 670 294" fill="none" stroke="var(--emerald)" stroke-width="1.4" stroke-dasharray="4 3" class="hs-frame" marker-end="url(#arr-emerald)" />
-          <rect x="568" y="278" width="248" height="34" rx="4" fill="var(--surface)" stroke="var(--emerald)" stroke-width="1.2" class="hs-frame" />
-          <text x="692" y="299" text-anchor="middle" fill="var(--emerald)" font-size="11.5" font-weight="600">Q3 监督信号：终点 / LiFT 轨迹 / 自蒸馏</text>
-        </g>
-
-        <line x1="738" y1="197" x2="840" y2="197" stroke="var(--cobalt)" stroke-width="1.6" class="signal-line" marker-end="url(#arr-cobalt)" />
-
-        <rect x="844" y="170" width="62" height="54" rx="4" fill="var(--surface)" stroke="var(--line-strong)" />
-        <text x="875" y="194" text-anchor="middle" fill="var(--carbon)" font-family="var(--font-mono)" font-size="12" font-weight="600">x_0</text>
-        <text x="875" y="211" text-anchor="middle" fill="var(--muted)" font-size="10.5">干净潜变量</text>
+        <!-- 右侧：单个 DiT Block 内部解剖插图 -->
+        ${renderBlockAnatomyInset(isLoop)}
       </svg>`;
 
+    updateTracerInDom();
     bindHotspotInteractions();
   }
 

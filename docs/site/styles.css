@@ -362,9 +362,25 @@ html, body {
 
 .bench-stage svg {
   width: 100%;
-  min-width: 820px;
+  min-width: 880px;
   height: auto;
   display: block;
+}
+
+.blk-cell {
+  transition: fill 0.22s ease, stroke 0.22s ease, opacity 0.22s ease;
+}
+
+.blk-cell.is-active-step {
+  fill: var(--cyan-wash);
+  stroke: var(--cyan);
+  stroke-width: 1.9px;
+}
+
+.blk-cell-dense.is-active-step {
+  fill: var(--cobalt-wash);
+  stroke: var(--cobalt);
+  stroke-width: 1.8px;
 }
 
 /* Controlled Signal Motion (respects prefers-reduced-motion) */
