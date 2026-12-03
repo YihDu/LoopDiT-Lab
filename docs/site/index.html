@@ -3,236 +3,160 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LoopDiT-Lab · 循环扩散模型研究控制台</title>
+  <title>LoopDiT-Lab · 循环扩散研究</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 左侧固定导航栏 -->
     <aside class="sidebar">
-      <div class="brand">
+      <div>
         <div class="brand-kicker">LOOPDIT-LAB</div>
-        <h1 class="brand-title">循环扩散研究台</h1>
-        <p class="brand-sub">Looped DiT · 原则性实验基座</p>
+        <h1 class="brand-title">循环扩散研究</h1>
+        <p class="brand-sub">Looped Diffusion &amp; Multimodal</p>
+
+        <nav class="nav" aria-label="主导航">
+          <button class="nav-item active" data-view="overview" type="button">
+            <span class="nav-idx">01</span><span>总览</span>
+          </button>
+          <button class="nav-item" data-view="rqs" type="button">
+            <span class="nav-idx">02</span><span>研究问题</span>
+          </button>
+          <button class="nav-item" data-view="comparator" type="button">
+            <span class="nav-idx">03</span><span>模型对照</span>
+          </button>
+          <button class="nav-item" data-view="charts" type="button">
+            <span class="nav-idx">04</span><span>曲线与样本</span>
+          </button>
+        </nav>
       </div>
 
-      <nav class="nav" id="sidebar-nav" aria-label="主导航">
-        <button class="nav-item active" data-view="overview" type="button">
-          <span class="nav-idx">01</span>
-          <span>研究总览</span>
-        </button>
-        <button class="nav-item" data-view="rqs" type="button">
-          <span class="nav-idx">02</span>
-          <span>研究问题 (RQs)</span>
-        </button>
-        <button class="nav-item" data-view="comparator" type="button">
-          <span class="nav-idx">03</span>
-          <span>谱系与预算对照</span>
-        </button>
-        <button class="nav-item" data-view="charts" type="button">
-          <span class="nav-idx">04</span>
-          <span>扩展曲线与探针</span>
-        </button>
-        <button class="nav-item" data-view="ledger" type="button">
-          <span class="nav-idx">05</span>
-          <span>研究账本与画廊</span>
-        </button>
-      </nav>
-
       <div class="sidebar-footer">
-        <div class="sidebar-meta">
-          <div class="meta-row">
-            <span>主协议</span>
-            <code id="protocol-pill">repa_sit_linear_v1</code>
-          </div>
-          <div class="meta-row">
-            <span>CPU 门禁</span>
-            <span class="status-pass">29 / 29 通过</span>
-          </div>
-          <div class="meta-row">
-            <span>数据快照</span>
-            <code id="generated-at">—</code>
-          </div>
+        <div class="tiny-status">
+          <span class="dot-ok"></span>
+          <span id="infra-status-line">基建就绪 · 待上卡</span>
         </div>
         <div class="sidebar-actions">
-          <button class="btn-subtle" id="theme-toggle" type="button">切换深色</button>
+          <button class="btn-subtle" id="theme-toggle" type="button">深色</button>
           <a class="btn-subtle" href="https://github.com/YihDu/LoopDiT-Lab" target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>
       </div>
     </aside>
 
-    <!-- 右侧主内容区：每次仅显示一个聚焦视图 -->
     <main class="main">
-      <!-- 01. 总览页 -->
+      <!-- 01. 总览：只讲本质，不堆工程细节 -->
       <section class="view active" id="view-overview">
-        <header class="view-header">
-          <div class="eyebrow">01 · 研究总览</div>
-          <h2>LoopDiT-Lab 研究起点与基建状态</h2>
+        <header class="hero">
+          <div class="eyebrow">CORE QUESTION</div>
+          <h2>同等预算下，循环计算究竟为生成模型带来什么？</h2>
           <p class="lead">
-            核心科学问题：<strong>在严格对齐预算的前提下，循环共享计算究竟为扩散 Transformer 带来什么价值，以及它如何与状态、容量、监督和去噪阶段相互作用？</strong>
+            不预设循环一定有效，也不预设某一种缩放法则正确。我们在严格对齐算力与参数的起点上，系统拆解循环深度、残差缩放、去噪阶段与模型容量之间的真实关系，并面向多模态生成扩展。
           </p>
         </header>
 
-        <div class="kpi-grid" id="kpi-grid"></div>
+        <div class="summary-strip" id="summary-strip"></div>
 
-        <div class="two-col">
-          <div class="card">
-            <div class="card-head">
-              <h3>核心研究问题速览</h3>
-              <button class="link-btn" data-jump="rqs" type="button">展开全部细节 →</button>
-            </div>
-            <div class="rq-compact-list" id="rq-compact-list"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h3>四条核心设计原则</h3>
-              <span class="tag tag-neutral">AGENTS.md 强制约束</span>
-            </div>
-            <ul class="principle-list">
-              <li><strong>不预设未验证前提</strong>：不把“1/R 有害”或“多轮必单调变好”写死为默认行为，所有机制均为显式正交开关。</li>
-              <li><strong>单一可读主干</strong>：Dense 与 Sandwich 循环共用 <code>LoopedSiT</code> + <code>LoopPlan</code>，关闭扩展时与基线数值严格一致。</li>
-              <li><strong>先预算契约、后上卡训练</strong>：训练前在 CPU 校验参数量、训练 FLOPs 与推理 FLOPs（±5% 容差），杜绝不公平对照。</li>
-              <li><strong>裁判不可变、失败全留痕</strong>：锁定采样器/评测器/量化规则，全部研究与失败记录沉淀在 <code>docs/studies/</code>。</li>
-            </ul>
-          </div>
+        <div class="block-head">
+          <h3>四个核心研究问题</h3>
+          <button class="link-btn" data-jump="rqs" type="button">查看展开 →</button>
         </div>
+        <div class="rq-overview-grid" id="rq-overview-grid"></div>
 
-        <div class="card">
-          <div class="card-head">
-            <h3>CPU 数值等价与正确性验收门禁</h3>
-            <span class="tag tag-pass" id="gates-summary">9 组套件全绿</span>
-          </div>
-          <div class="gates-grid" id="gates-grid"></div>
+        <div class="block-head">
+          <h3>首批对照格局</h3>
+          <button class="link-btn" data-jump="comparator" type="button">进入模型对照 →</button>
         </div>
+        <div class="arms-strip" id="arms-strip"></div>
       </section>
 
-      <!-- 02. 研究问题展开页 -->
+      <!-- 02. 研究问题展开：聚焦科学问题本身 -->
       <section class="view" id="view-rqs">
         <header class="view-header">
-          <div class="eyebrow">02 · 研究问题拆解</div>
-          <h2>Research Questions：假设、对照臂与决策规则</h2>
-          <p class="lead">
-            每个研究问题都提前绑定了严格控制的对照臂、评判指标以及正/负结果对应的下一步决策，避免跑完实验再找故事。
-          </p>
+          <div class="eyebrow">RESEARCH QUESTIONS</div>
+          <h2>研究问题拆解</h2>
+          <p class="lead">每个问题只回答三件事：问什么、拿谁对比、看到什么结果就怎么走。</p>
         </header>
-
         <div class="rq-cards" id="rq-detail-list"></div>
       </section>
 
-      <!-- 03. 实验谱系与预算对照 -->
+      <!-- 03. 模型谱系与算力对照（工程 diff 默认折叠） -->
       <section class="view" id="view-comparator">
         <header class="view-header">
-          <div class="eyebrow">03 · 谱系与预检对照</div>
-          <h2>实验谱系树与 CPU 预算对齐台</h2>
-          <p class="lead">
-            在花费任何 GPU 算力前，实时比对任意两个配置的参数量、训练 FLOPs 与推理 FLOPs，并查看真实生效的字段差异。
-          </p>
+          <div class="eyebrow">MODEL COMPARISON</div>
+          <h2>实验谱系与预算对照</h2>
+          <p class="lead">选择任意两个模型，直观核验它们在参数量、训练算力与推理算力上是否处于同一量级。</p>
         </header>
 
         <div class="split-panel">
           <div class="card">
             <div class="card-head">
-              <h3>实验谱系树</h3>
-              <span class="hint">点击节点切换对照</span>
+              <h3>模型谱系</h3>
+              <span class="hint">点击切换对照</span>
             </div>
             <div class="lineage-list" id="lineage-list"></div>
-            <div class="contracts-strip" id="contracts-strip"></div>
           </div>
 
           <div class="card">
             <div class="compare-controls">
               <div class="select-group">
-                <label for="ref-select">基准模型 (Reference)</label>
+                <label for="ref-select">基准</label>
                 <select id="ref-select"></select>
               </div>
-              <span class="vs-label">对比</span>
+              <span class="vs-label">vs</span>
               <div class="select-group">
-                <label for="cand-select">候选模型 (Candidate)</label>
+                <label for="cand-select">候选</label>
                 <select id="cand-select"></select>
               </div>
-              <button id="swap-btn" class="btn-subtle" type="button" title="互换基准与候选">⇄ 互换</button>
+              <button id="swap-btn" class="btn-subtle" type="button">⇄</button>
             </div>
 
             <div class="budget-bars" id="budget-bars"></div>
 
-            <div class="diff-section">
-              <div class="card-head">
-                <h3>真实生效的配置差异</h3>
-                <span class="hint" id="diff-count">0 项差异</span>
-              </div>
+            <details class="diff-drawer">
+              <summary>
+                <span>查看配置字段差异</span>
+                <span class="hint" id="diff-count">0 项</span>
+              </summary>
               <div class="diff-table-wrap">
                 <table class="diff-table">
                   <thead>
                     <tr>
-                      <th>配置字段</th>
-                      <th>基准值</th>
-                      <th>候选值</th>
+                      <th>字段</th>
+                      <th>基准</th>
+                      <th>候选</th>
                     </tr>
                   </thead>
                   <tbody id="diff-tbody"></tbody>
                 </table>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </section>
 
-      <!-- 04. 扩展曲线与探针 -->
+      <!-- 04. 曲线与样本 -->
       <section class="view" id="view-charts">
         <header class="view-header">
-          <div class="eyebrow">04 · 扩展曲线与动力学诊断</div>
-          <h2>算力扩展、推理深度外推与噪声探针</h2>
-          <p class="lead">
-            当前展示首批 6 组配置的理论预检基线；当 GPU 训练与评测结果写入 <code>docs/studies/</code> 后，将自动切换为实测 FID / sFID / Paired MSE 曲线。
-          </p>
+          <div class="eyebrow">SCALING &amp; SAMPLES</div>
+          <h2>扩展曲线与生成对比</h2>
+          <p class="lead">展示等算力/等参数分布、推理轮数外推曲线与同噪声生成对比。</p>
         </header>
 
         <div class="tabs">
-          <button class="tab-btn active" data-tab="compute-frontier" type="button">等算力 / 等参数分布图</button>
+          <button class="tab-btn active" data-tab="compute-frontier" type="button">算力与参数分布</button>
           <button class="tab-btn" data-tab="depth-extrap" type="button">推理深度外推 (K=1..8)</button>
-          <button class="tab-btn" data-tab="noise-probe" type="button">噪声区间成对探针</button>
+          <button class="tab-btn" data-tab="samples" type="button">同种子样本对比</button>
         </div>
 
         <div class="card">
           <div class="card-head">
-            <h3 id="chart-title">参数量 (M) vs. 单步训练算力 (TFLOPs)</h3>
-            <span class="tag tag-warn" id="chart-status">预检基线 · 等待 GPU 实测</span>
+            <h3 id="chart-title">参数量 vs. 训练算力</h3>
+            <span class="tag tag-neutral" id="chart-status">预检基线</span>
           </div>
           <div class="chart-stage" id="chart-stage"></div>
           <div class="chart-footnote" id="chart-footnote"></div>
-        </div>
-      </section>
-
-      <!-- 05. 研究账本与样本画廊 -->
-      <section class="view" id="view-ledger">
-        <header class="view-header">
-          <div class="eyebrow">05 · 研究账本与视觉画廊</div>
-          <h2>仓库内研究记录与同种子生成对比</h2>
-          <p class="lead">
-            所有研究计划与运行记录均保存在仓库 <code>docs/studies/</code> 中，失败与负结果永久保留，不依赖外部 Issue 系统。
-          </p>
-        </header>
-
-        <div class="studies-grid" id="studies-grid"></div>
-
-        <div class="card">
-          <div class="card-head">
-            <h3>同噪声种子多深度对比画廊</h3>
-            <span class="hint">同一 sample_id 在 K ∈ {1, 2, 4, 8} 下的并排生成</span>
-          </div>
-          <div class="gallery-empty">
-            <div class="empty-grid-preview">
-              <div class="empty-tile"><span>K = 1</span><small>sample_id = 000</small></div>
-              <div class="empty-tile"><span>K = 2</span><small>sample_id = 000</small></div>
-              <div class="empty-tile"><span>K = 4</span><small>sample_id = 000</small></div>
-              <div class="empty-tile"><span>K = 8</span><small>sample_id = 000</small></div>
-            </div>
-            <p>尚无已解码的 GPU 样本。运行 <code>generate.py --decode-vae --save-npz</code> 并重新导出数据后，此处将自动展示对比图。</p>
-          </div>
         </div>
       </section>
     </main>
