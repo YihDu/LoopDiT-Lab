@@ -48,4 +48,6 @@ def test_lineage_tree_and_dashboard_export() -> None:
     assert bundle["schema_version"] == "loopdit_dashboard_v1"
     assert len(bundle["lineage"]["nodes"]) == 6
     assert len(bundle["pairwise_comparisons"]) == 30
+    assert len(bundle["atlas"]["questions"]) == 6
+    assert len(bundle["atlas"]["arms"]) == 25
     assert len(bundle["studies"]) >= 1

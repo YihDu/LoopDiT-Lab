@@ -3,164 +3,192 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LoopDiT-Lab · 循环扩散研究</title>
+  <title>LoopDiT-Lab — 循环扩散架构与系统实验图谱</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=Noto+Serif+SC:wght@500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar">
-      <div>
-        <div class="brand-kicker">LOOPDIT-LAB</div>
-        <h1 class="brand-title">循环扩散研究</h1>
-        <p class="brand-sub">Looped Diffusion &amp; Multimodal</p>
-
-        <nav class="nav" aria-label="主导航">
-          <button class="nav-item active" data-view="overview" type="button">
-            <span class="nav-idx">01</span><span>总览</span>
-          </button>
-          <button class="nav-item" data-view="rqs" type="button">
-            <span class="nav-idx">02</span><span>研究问题</span>
-          </button>
-          <button class="nav-item" data-view="comparator" type="button">
-            <span class="nav-idx">03</span><span>模型对照</span>
-          </button>
-          <button class="nav-item" data-view="charts" type="button">
-            <span class="nav-idx">04</span><span>曲线与样本</span>
-          </button>
-        </nav>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand-group">
+        <a href="#overview" class="brand-name" data-view-link="overview">LoopDiT-Lab</a>
+        <span class="brand-divider" aria-hidden="true">/</span>
+        <span class="brand-desc">循环扩散系统研究图谱</span>
       </div>
 
-      <div class="sidebar-footer">
-        <div class="tiny-status">
-          <span class="dot-ok"></span>
-          <span id="infra-status-line">基建就绪 · 待上卡</span>
-        </div>
-        <div class="sidebar-actions">
-          <button class="btn-subtle" id="theme-toggle" type="button">深色</button>
-          <a class="btn-subtle" href="https://github.com/YihDu/LoopDiT-Lab" target="_blank" rel="noreferrer">GitHub ↗</a>
-        </div>
+      <nav class="primary-nav" aria-label="主视图">
+        <button class="nav-tab is-active" data-view="overview" type="button">架构演进与导图</button>
+        <button class="nav-tab" data-view="questions" type="button">分问题实验方案</button>
+        <button class="nav-tab" data-view="atlas" type="button">全景实验表与预算核验</button>
+        <button class="nav-tab" data-view="insights" type="button">先验实证与扩展曲线</button>
+      </nav>
+
+      <div class="masthead-tools">
+        <button class="tool-btn" id="theme-toggle" type="button">深色外观</button>
+        <a class="tool-link" href="https://github.com/YihDu/LoopDiT-Lab" target="_blank" rel="noreferrer">代码仓库</a>
       </div>
-    </aside>
+    </div>
+  </header>
 
-    <main class="main">
-      <!-- 01. 总览：只讲本质，不堆工程细节 -->
-      <section class="view active" id="view-overview">
-        <header class="hero">
-          <div class="eyebrow">CORE QUESTION</div>
-          <h2>同等预算下，循环计算究竟为生成模型带来什么？</h2>
-          <p class="lead">
-            不预设循环一定有效，也不预设某一种缩放法则正确。我们在严格对齐算力与参数的起点上，系统拆解循环深度、残差缩放、去噪阶段与模型容量之间的真实关系，并面向多模态生成扩展。
-          </p>
-        </header>
+  <main class="workspace">
+    <!-- 视图一：架构演进原理图 + 自顶向下思维导图 -->
+    <section class="page-view is-active" id="view-overview">
+      <div class="intro-header">
+        <h1>当循环机制进入扩散 Transformer，会自然长出哪些问题？</h1>
+        <p class="intro-prose">
+          标准 DiT 在每个去噪时间步只从输入到输出顺序执行一次；一旦把中间层折叠为反复重访的共享核心，生成过程就变成<strong>外层跨步去噪（t: 1 → 0）</strong>嵌套<strong>内层隐状态迭代（k: 1 → K）</strong>的双层动力系统。切换下方原理图模式或点击图上任意结构区域，可直接进入对应的研究问题与控制实验。
+        </p>
+      </div>
 
-        <div class="summary-strip" id="summary-strip"></div>
+      <!-- 核心视觉装置：双环信号流交互原理图 -->
+      <section class="schematic-bench" aria-label="架构演进交互原理图">
+        <div class="bench-bar">
+          <div class="mode-switch" role="group" aria-label="架构切换">
+            <button class="mode-btn" data-arch-mode="dense" type="button">标准顺序 DiT（12 层独享）</button>
+            <button class="mode-btn is-active" data-arch-mode="loop" type="button">三明治循环 DiT（共享核心）</button>
+          </div>
 
-        <div class="block-head">
-          <h3>四个核心研究问题</h3>
-          <button class="link-btn" data-jump="rqs" type="button">查看展开 →</button>
-        </div>
-        <div class="rq-overview-grid" id="rq-overview-grid"></div>
-
-        <div class="block-head">
-          <h3>首批对照格局</h3>
-          <button class="link-btn" data-jump="comparator" type="button">进入模型对照 →</button>
-        </div>
-        <div class="arms-strip" id="arms-strip"></div>
-      </section>
-
-      <!-- 02. 研究问题展开：聚焦科学问题本身 -->
-      <section class="view" id="view-rqs">
-        <header class="view-header">
-          <div class="eyebrow">RESEARCH QUESTIONS</div>
-          <h2>研究问题拆解</h2>
-          <p class="lead">每个问题只回答三件事：问什么、拿谁对比、看到什么结果就怎么走。</p>
-        </header>
-        <div class="rq-cards" id="rq-detail-list"></div>
-      </section>
-
-      <!-- 03. 模型谱系与算力对照（工程 diff 默认折叠） -->
-      <section class="view" id="view-comparator">
-        <header class="view-header">
-          <div class="eyebrow">MODEL COMPARISON</div>
-          <h2>实验谱系与预算对照</h2>
-          <p class="lead">选择任意两个模型，直观核验它们在参数量、训练算力与推理算力上是否处于同一量级。</p>
-        </header>
-
-        <div class="split-panel">
-          <div class="card">
-            <div class="card-head">
-              <h3>模型谱系</h3>
-              <span class="hint">点击切换对照</span>
+          <div class="loop-dial" id="arch-loop-controls">
+            <span class="dial-label">步内循环轮数</span>
+            <div class="dial-group" id="k-pills">
+              <button class="dial-btn" data-k="1" type="button">K=1</button>
+              <button class="dial-btn is-active" data-k="2" type="button">K=2</button>
+              <button class="dial-btn" data-k="3" type="button">K=3</button>
+              <button class="dial-btn" data-k="4" type="button">K=4</button>
             </div>
-            <div class="lineage-list" id="lineage-list"></div>
+            <button class="tool-btn" id="anim-toggle" type="button">暂停信号流</button>
           </div>
+        </div>
 
-          <div class="card">
-            <div class="compare-controls">
-              <div class="select-group">
-                <label for="ref-select">基准</label>
-                <select id="ref-select"></select>
-              </div>
-              <span class="vs-label">vs</span>
-              <div class="select-group">
-                <label for="cand-select">候选</label>
-                <select id="cand-select"></select>
-              </div>
-              <button id="swap-btn" class="btn-subtle" type="button">⇄</button>
+        <div class="bench-readout" id="arch-metrics-strip"></div>
+
+        <div class="bench-stage" id="arch-canvas-wrap"></div>
+
+        <div class="bench-legend" id="hotspot-bar" aria-label="结构区域问题索引"></div>
+      </section>
+
+      <!-- 自顶向下思维导图 -->
+      <section class="mindmap-section" aria-label="自顶向下研究导图">
+        <div class="section-heading">
+          <div>
+            <h2>自顶向下研究脉络</h2>
+            <p class="section-sub">以双社区公平基准（Q0）为标尺，将循环扩散拆解为五个正交子问题逐步收敛。</p>
+          </div>
+          <button class="text-action" data-jump="atlas" id="jump-atlas-btn" type="button">查看完整实验清单</button>
+        </div>
+
+        <div class="mindmap-tree" id="mindmap-container"></div>
+      </section>
+    </section>
+
+    <!-- 视图二：分问题实验专页 -->
+    <section class="page-view" id="view-questions">
+      <div class="q-nav-strip" id="q-tabs" role="tablist" aria-label="研究问题切换"></div>
+      <div id="question-detail-stage" class="q-article"></div>
+    </section>
+
+    <!-- 视图三：全景实验大表与双社区预算核验 -->
+    <section class="page-view" id="view-atlas">
+      <div class="intro-header">
+        <h1>全景实验总表与双社区预算核验</h1>
+        <p class="intro-prose">
+          Loop 社区关注非嵌入骨干参数与深宽比控制，DiT 社区关注总参数、流匹配训练算力与标准采样开销。下方工具同时按两套准则核验任意两组实验的 ±5% 对齐关系。
+        </p>
+      </div>
+
+      <section class="comparator-panel" aria-label="预算核验工具">
+        <div class="comparator-top">
+          <div class="comparator-selectors">
+            <div class="field-box">
+              <label for="ref-select">参照基线</label>
+              <select id="ref-select"></select>
             </div>
-
-            <div class="budget-bars" id="budget-bars"></div>
-
-            <details class="diff-drawer">
-              <summary>
-                <span>查看配置字段差异</span>
-                <span class="hint" id="diff-count">0 项</span>
-              </summary>
-              <div class="diff-table-wrap">
-                <table class="diff-table">
-                  <thead>
-                    <tr>
-                      <th>字段</th>
-                      <th>基准</th>
-                      <th>候选</th>
-                    </tr>
-                  </thead>
-                  <tbody id="diff-tbody"></tbody>
-                </table>
-              </div>
-            </details>
+            <button id="swap-btn" class="tool-btn swap-trigger" type="button">互换对照</button>
+            <div class="field-box">
+              <label for="cand-select">待测实验</label>
+              <select id="cand-select"></select>
+            </div>
           </div>
+
+          <div class="preset-strip" id="preset-pairs" aria-label="常用对照组合"></div>
         </div>
+
+        <div class="budget-ledger" id="budget-bars"></div>
+
+        <details class="config-diff-details">
+          <summary>
+            <span>展开两方案的有效配置差异字段</span>
+            <span class="mono-note" id="diff-count">0 项差异</span>
+          </summary>
+          <div class="table-scroll">
+            <table class="data-table diff-table">
+              <thead>
+                <tr>
+                  <th>配置键路径</th>
+                  <th>参照基线取值</th>
+                  <th>待测实验取值</th>
+                </tr>
+              </thead>
+              <tbody id="diff-tbody"></tbody>
+            </table>
+          </div>
+        </details>
       </section>
 
-      <!-- 04. 曲线与样本 -->
-      <section class="view" id="view-charts">
-        <header class="view-header">
-          <div class="eyebrow">SCALING &amp; SAMPLES</div>
-          <h2>扩展曲线与生成对比</h2>
-          <p class="lead">展示等算力/等参数分布、推理轮数外推曲线与同噪声生成对比。</p>
-        </header>
-
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="compute-frontier" type="button">算力与参数分布</button>
-          <button class="tab-btn" data-tab="depth-extrap" type="button">推理深度外推 (K=1..8)</button>
-          <button class="tab-btn" data-tab="samples" type="button">同种子样本对比</button>
+      <section class="ledger-section" aria-label="实验清单">
+        <div class="ledger-toolbar">
+          <div class="filter-bar" id="atlas-filter-pills"></div>
+          <input type="search" id="atlas-search" class="search-field" aria-label="筛选实验" placeholder="按编号、机制或假说筛选" />
         </div>
 
-        <div class="card">
-          <div class="card-head">
-            <h3 id="chart-title">参数量 vs. 训练算力</h3>
-            <span class="tag tag-neutral" id="chart-status">预检基线</span>
-          </div>
-          <div class="chart-stage" id="chart-stage"></div>
-          <div class="chart-footnote" id="chart-footnote"></div>
+        <div class="table-scroll">
+          <table class="data-table atlas-table">
+            <thead>
+              <tr>
+                <th>实验编号与定位</th>
+                <th>所属问题</th>
+                <th>拓扑与核心机制</th>
+                <th class="num-col">非嵌入参数</th>
+                <th class="num-col">训练算力 / 步</th>
+                <th>推理测试深度</th>
+                <th>载入对照</th>
+              </tr>
+            </thead>
+            <tbody id="atlas-tbody"></tbody>
+          </table>
         </div>
       </section>
-    </main>
-  </div>
+    </section>
+
+    <!-- 视图四：先验机理实证与扩展曲线 -->
+    <section class="page-view" id="view-insights">
+      <div class="intro-header">
+        <h1>先验机理实证与参数—算力版图</h1>
+        <p class="intro-prose" id="prior-context-lead">
+          区分两部分信息：上半部分为前期在开源预训练循环扩散模型上完成的受控机理实证，用于排除无效方向；下半部分为本仓库从头训练实验矩阵的预算分布与对照曲线。
+        </p>
+      </div>
+
+      <div class="findings-list" id="prior-highlights-grid"></div>
+
+      <section class="figure-panel" aria-label="定量图表">
+        <div class="figure-bar">
+          <div class="figure-tabs" id="chart-tabs" role="tablist">
+            <button class="fig-tab is-active" data-tab="atlas-frontier" id="tab-frontier-label" type="button">全景实验参数与算力分布</button>
+            <button class="fig-tab" data-tab="stage1-extrap" type="button">先验实证：深度外推误差曲线</button>
+            <button class="fig-tab" data-tab="gate-and-snr" type="button">先验实证：门控自发收缩与分噪声收益</button>
+          </div>
+          <span class="figure-badge" id="chart-status">解析预算分布</span>
+        </div>
+
+        <h2 class="figure-title" id="chart-title">非嵌入骨干参数量与单步期望训练算力</h2>
+        <div class="figure-canvas" id="chart-stage"></div>
+        <p class="figure-caption" id="chart-footnote"></p>
+      </section>
+    </section>
+  </main>
 
   <script src="app.js"></script>
 </body>
