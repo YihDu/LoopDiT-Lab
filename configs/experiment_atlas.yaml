@@ -1,0 +1,548 @@
+schema_version: loopdit_experiment_atlas_v1
+artifact_kind: master_research_atlas
+base_config: base_setting.yaml
+
+# Top-down scientific hierarchy: When Loop enters Diffusion Transformers
+questions:
+  - id: Q0
+    code: "Anchors"
+    title: "双社区公平地基锚点"
+    subtitle: "Dual-Community Fair Baselines (Dense, Iso-Param, Tall-Thin & Modernized)"
+    architecture_hotspot: "backbone_frame"
+    core_tension: "任何循环收益宣称都必须同时击败同宽等算力 Dense、同宽等参数 Dense 与等深度窄宽 Tall-Thin Dense，并在经典与现代稳定主干上复核。"
+    setting_summary: "ImageNet-256 潜空间流匹配 · Global Batch 256 · Tier-1 (100K steps) 快筛 / Tier-2 (400K steps, 80 ep) 标准对标 · 必报 CFG=1.0 与 SDE-250 FID-50K。"
+    references:
+      - name: "SiT"
+        venue: "ECCV 2024"
+        stance: "建立线性插值速度场 (Velocity) 与 ODE/SDE 双采样器标准基准。"
+      - name: "REPA"
+        venue: "ICLR 2025"
+        stance: "确立 ImageNet-256 400K steps (BS=256) 高效收敛对比横轴。"
+      - name: "LightningDiT"
+        venue: "CVPR 2025"
+        stance: "引入 RoPE + RMSNorm + SwiGLU + QK-Norm 消除深层扩散训练不稳定性。"
+      - name: "LoopTitan"
+        venue: "Tech Report 2026"
+        stance: "提出训练前非嵌入参数与 FLOPs 预检契约，指出缺少深宽比对照会高估循环收益。"
+
+  - id: Q1
+    code: "Q1 · Topology & Sharing"
+    title: "哪里该循环、什么该共享？"
+    subtitle: "Longitudinal Prelude/Core/Coda Split & Lateral Sharing Granularity"
+    architecture_hotspot: "prelude_core_coda"
+    core_tension: "全网络共享缺乏输入/输出空间缓冲，而过多每轮独立参数又会破坏深度平移不变性、损害测试时外推。"
+    setting_summary: "固定物理块数 = 8、执行块数 = 12（等参数且等算力），单变量扫描纵向三明治切分比例与横向每轮独立组件（Norm / AdaLN / 轮次条件）。"
+    references:
+      - name: "Huginn / Ouro"
+        venue: "2025–2026"
+        stance: "采用 Prelude → Shared Core × K → Coda 三明治拓扑隔离词嵌入与输出空间。"
+      - name: "Relaxed Recursive Transformers"
+        venue: "ICLR 2025"
+        stance: "引入零初始化逐轮低秩/独立调制提升共享核心表达容量。"
+      - name: "Stage 1 Empirical Finding"
+        venue: "Internal"
+        stance: "在 DyLoMo 续训中发现显式注入离散轮次编号会轻微损害 K=12..16 超深外推。"
+
+  - id: Q2
+    code: "Q2 · State Dynamics"
+    title: "同一算子反复作用，如何稳定收敛且不遗忘？"
+    subtitle: "Residual Step Rules, Adaptive Fixed-Point Damping & Input Reinjection"
+    architecture_hotspot: "residual_and_state"
+    core_tension: "朴素循环在加深时极易出现残差范数膨胀过冲或局部空间高频细节被反复注意力冲刷（Spatial Amnesia）。"
+    setting_summary: "固定 2/4/2 三明治骨架，正交扫描残差步长作用域（sublayer vs whole_core）、自适应门控（Adaptive Gate）、输入重注（Input Reinjection）与现代 QK-Norm 主干。"
+    references:
+      - name: "DyLoMo-DiT"
+        venue: "arXiv 2026"
+        stance: "在每个 Attention/FFN 子层乘 1/R，将总积分视界锁在 H≈1。"
+      - name: "Dooop (Distill-to-Loop)"
+        venue: "arXiv 2026"
+        stance: "将整轮 Core 视为深度维度的 ODE 一步（whole_core 步长）。"
+      - name: "Looped-DiT"
+        venue: "arXiv 2026"
+        stance: "指出朴素循环导致空间遗忘，主张通过注意力自调制稳定跨轮特征。"
+      - name: "Parcae / OrthoInj"
+        venue: "arXiv 2026"
+        stance: "每轮重注入前置锚点特征以防止深层递归表征坍缩。"
+
+  - id: Q3
+    code: "Q3 · Learning Signals"
+    title: "怎么训，才能让每一轮都在做正向增量细化？"
+    subtitle: "Training Depth Support, Intermediate Supervision & Truncated BPTT"
+    architecture_hotspot: "readout_and_loss"
+    core_tension: "仅在固定深度终点算 Loss 只会学出定步长死板映射；但不同中间监督究竟是赋能外推还是强迫浅层过早收敛，社区结论完全相反。"
+    setting_summary: "严格对齐总训练 FLOPs（中间读出与初始读出全部计入账本），横向对比固定/随机深度分布与 4 类核心监督信号。"
+    references:
+      - name: "Looped-DiT"
+        venue: "arXiv 2026"
+        stance: "主张对所有中间轮次直接施加最终去噪目标的 Deep Supervision。"
+      - name: "LiFT (Loop Flow Transformers)"
+        venue: "arXiv 2026"
+        stance: "反对中间轮直接拟合终点，改为拟合从初始估计到终点的连续深度插值轨迹。"
+      - name: "ELT (Elastic Looped Transformers)"
+        venue: "arXiv 2026"
+        stance: "提出轮内自蒸馏 (ILSD)，用同一次前向的最大深度输出蒸馏浅层轮次。"
+      - name: "LoopREG"
+        venue: "arXiv 2026"
+        stance: "引入外部视觉编码器 (DINOv2) 表征对齐监督以稳定测试时递归外推。"
+
+  - id: Q4
+    code: "Q4 · Diffusion Coupling"
+    title: "内循环 K 与外去噪步 (t, NFE) 如何协同分配？"
+    subtitle: "Noise-Stage Allocation K(t), Inner-K vs Outer-NFE Pareto & Loop Guidance"
+    architecture_hotspot: "outer_diffusion_loop"
+    core_tension: "扩散模型独有“步内循环 K × 跨步采样 NFE”双迭代轴：同等推理预算下，算力究竟该投给哪一轴、投在哪个噪声阶段？"
+    setting_summary: "基于 Q1–Q3 胜出的弹性循环模型，零重训或按噪声区间分配，在固定单图推理 FLOPs 下测绘 (K, NFE) 真实 FID-50K 帕累托前沿与分噪声 x0-MSE 收益。"
+    references:
+      - name: "DyLoMo-DiT"
+        venue: "arXiv 2026"
+        stance: "经验性在 t=500 切分：低噪跑 R=3，高噪跑 R=1。"
+      - name: "Dooop"
+        venue: "arXiv 2026"
+        stance: "利用同一模型深浅循环输出之差构造 Loop Guidance 提升生成质量。"
+      - name: "fwDiT"
+        venue: "arXiv 2026"
+        stance: "探索跨相邻去噪步传递深层特征，构成步内循环之外的跨步复用参照。"
+
+  - id: Q5
+    code: "Q5 · Capacity & Modality"
+    title: "省下的参数如何补容量？规律能否迁移到多模态？"
+    subtitle: "Loop × Sparse MoE Synergy, Scale-Up (B/XL) & Multimodal Looped MoT"
+    architecture_hotspot: "moe_and_mot"
+    core_tension: "循环省参数但受限于共享核记忆容量；叠加稀疏 MoE 与扩展至图文双塔 MoT 时，是否存在超越单纯改形状的真协同？"
+    setting_summary: "在锁定的黄金循环底座上接入 Dropless MoE 与图文双塔 MoT，严格双对齐非嵌入参数与训练 FLOPs，放大至 B/XL 尺度验证。"
+    references:
+      - name: "Loop Scaling Laws"
+        venue: "arXiv 2026"
+        stance: "建模循环深度与 MoE 稀疏度的联合扩展律，观察到显著有效参数增益。"
+      - name: "LoopTitan"
+        venue: "Tech Report 2026"
+        stance: "警示必须在对齐参数、FLOPs 与深宽比后检验 Loop × MoE 是否仍有净增益。"
+      - name: "Mixture-of-Transformers (MoT)"
+        venue: "TMLR / 2025"
+        stance: "模态专属投影/FFN + 全局共享注意力，天然引出“生成塔单边循环 vs 双塔共循环”问题。"
+
+records:
+  # ==================== Q0: Dual-Community Fair Anchors ====================
+  - id: BASE-D12
+    question: Q0
+    parent: null
+    tier: anchor
+    title: "同宽等算力 Dense 基线 (12L × 384d)"
+    hypothesis: "主算力参照锚点：所有 12 等效执行块的循环模型必须在相同训练 FLOPs 下与之正面对比。"
+    physical_blocks: 12
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: dense, depth: 12}
+        residual: {scope: sublayer, rule: constant, alpha: 1.0}
+      loop_train: {distribution: fixed, values: [1]}
+      inference: {candidate_depths: [1]}
+
+  - id: BASE-D8
+    question: Q0
+    parent: BASE-D12
+    tier: anchor
+    title: "同宽等参数 Dense 基线 (8L × 384d)"
+    hypothesis: "主参数参照锚点：量化在 8 个物理块上多循环一轮究竟买到了多少净增益。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 8
+    overrides:
+      model:
+        topology: {kind: dense, depth: 8}
+        residual: {scope: sublayer, rule: constant, alpha: 1.0}
+      loop_train: {distribution: fixed, values: [1]}
+      inference: {candidate_depths: [1]}
+
+  - id: BASE-TALL-D12
+    question: Q0
+    parent: BASE-D8
+    tier: anchor
+    title: "瘦高等深度等参数 Dense 基线 (12L × 320d)"
+    hypothesis: "LoopTitan 式深宽比控制锚点：与 8 块循环模型拥有相同非嵌入参数量 (±5%) 且同样具备 12 层顺序深度，排除单纯变深混淆。"
+    physical_blocks: 12
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        hidden_size: 320
+        final_hidden_size: 320
+        num_heads: 5
+        topology: {kind: dense, depth: 12}
+        residual: {scope: sublayer, rule: constant, alpha: 1.0}
+      loop_train: {distribution: fixed, values: [1]}
+      inference: {candidate_depths: [1]}
+
+  - id: MODERN-D12
+    question: Q0
+    parent: BASE-D12
+    tier: anchor
+    title: "现代稳定主干 Dense 基线 (RoPE + RMSNorm + SwiGLU + QK-Norm)"
+    hypothesis: "对齐 LightningDiT 现代规范，避免将脆弱旧架构在深层下的注意力崩塌误判为循环机制缺陷。"
+    physical_blocks: 12
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        norm: rmsnorm
+        ffn: swiglu
+        pos_embed: rope_2d
+        qk_norm: true
+        topology: {kind: dense, depth: 12}
+        residual: {scope: sublayer, rule: constant, alpha: 1.0}
+      loop_train: {distribution: fixed, values: [1]}
+      inference: {candidate_depths: [1]}
+
+  # ==================== Q1: Topology & Sharing Granularity ====================
+  - id: Q1-PURE-080
+    question: Q1
+    parent: BASE-D8
+    tier: runnable
+    title: "无缓冲纯循环核 (0 / 4×3 / 0 — 调整为 0 / 6×2 / 0 等算力对照)"
+    hypothesis: "检验完全去掉非共享 Prelude/Coda 缓冲（6 块全循环 2 轮 = 12 块执行）是否导致输入输出投影冲突。"
+    physical_blocks: 6
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 0, core: 6, coda: 0, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+      loop_train: {distribution: fixed, values: [2]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6]}
+
+  - id: Q1-SAND-161
+    question: Q1
+    parent: BASE-D8
+    tier: runnable
+    title: "薄边界宽核心三明治 (1 / 5×2 / 1, 8 块变体: 1 / 6 / 1 @ R=2 对比)"
+    hypothesis: "对比薄缓冲厚循环核与标准 2/4/2 切分在参数复用效率与外推平滑度上的得失。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 14
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 1, core: 6, coda: 1, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+      loop_train: {distribution: fixed, values: [2]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6]}
+
+  - id: LOOP-S2
+    question: Q1
+    parent: BASE-D8
+    tier: runnable
+    title: "标准三明治全共享基线 (2 / 4×2 / 2, α=0.5)"
+    hypothesis: "均衡的前后置缓冲 + 4 块全共享核心，作为 Q1–Q3 的中心对照臂。"
+    inference_scale_policies: [fixed_0p5, inv_total_rounds]
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+      loop_train: {distribution: fixed, values: [2]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q1-VISIT-NORM
+    question: Q1
+    parent: LOOP-S2
+    tier: runnable
+    title: "逐轮独立归一化 (Per-Visit Norm)"
+    hypothesis: "仅放开每轮独立的仿射归一化参数（<0.1% 参数增量），测试能否缓解跨轮隐状态尺度漂移。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+        sharing: {visit_capacity: 8, adaln_per_visit: false, norm_per_visit: true}
+      loop_train: {distribution: fixed, values: [2]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q1-VISIT-ADALN
+    question: Q1
+    parent: LOOP-S2
+    tier: runnable
+    title: "逐轮独立时间/类别调制 (Per-Visit adaLN-Zero)"
+    hypothesis: "允许每一轮对同一 (t, y) 产生不同的门控与调制偏置，检验表达力提升与 K>2 外推之间的张力。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+        sharing: {visit_capacity: 8, adaln_per_visit: true, norm_per_visit: false}
+      loop_train: {distribution: fixed, values: [2]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q1-ROUND-COND
+    question: Q1
+    parent: LOOP-S2
+    tier: runnable
+    title: "连续正弦轮次条件注入 (Sinusoidal Round Index)"
+    hypothesis: "不拆独立权重，仅向共享 adaLN 注入零初始化连续轮次编码，对比隐式状态驱动与显式轮次感知。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+        loop_condition: {kind: round_sinusoidal, planned_budget_dependency: false}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  # ==================== Q2: Recurrent State Dynamics ====================
+  - id: LOOP-U2
+    question: Q2
+    parent: LOOP-S2
+    tier: runnable
+    title: "无缩放朴素循环 (α=1.0)"
+    hypothesis: "复现朴素循环在加深时的残差累积与过冲退化基线。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 1.0}
+      loop_train: {distribution: fixed, values: [2]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q2-WHOLE-CORE
+    question: Q2
+    parent: LOOP-S2
+    tier: runnable
+    title: "整块 ODE 步长缩放 (Whole-Core Step Size, Dooop 风格)"
+    hypothesis: "保持内部子层 α=1，仅在整轮 Core 出口做外层欧拉步混合，对比 DyLoMo 的子层缩放。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: whole_core, rule: constant, alpha: 0.5}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q2-ADAPT-GATE
+    question: Q2
+    parent: LOOP-S2
+    tier: runnable
+    title: "状态自适应残差阻尼门控 (Adaptive Residual Gate)"
+    hypothesis: "从头训练验证 Stage 1 发现的零初始化有界门控能否自发涌现深层不动点阻尼并解锁 K>3 正向外推。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q2-REINJ-ADD
+    question: Q2
+    parent: Q2-ADAPT-GATE
+    tier: runnable
+    title: "前置锚点特征重注 (Input Reinjection — Add)"
+    hypothesis: "每轮向核心重注零初始化投影后的 Prelude 锚点特征，检验能否消除深循环的空间细节遗忘。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+        state: {input_reinjection: add, history: none}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q2-MODERN-LOOP
+    question: Q2
+    parent: MODERN-D12
+    tier: runnable
+    title: "现代稳定主干循环 + 自适应门控 (Modern SiT + Loop)"
+    hypothesis: "在 RoPE + RMSNorm + SwiGLU + QK-Norm 底座上测试深层循环，剥离传统 LayerNorm/无 QK-Norm 的注意力熵崩塌干扰。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        norm: rmsnorm
+        ffn: swiglu
+        pos_embed: rope_2d
+        qk_norm: true
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  # ==================== Q3: Depth Schedule & Supervision ====================
+  - id: LOOP-VR
+    question: Q3
+    parent: LOOP-S2
+    tier: runnable
+    title: "可变深度 + 1/R 定视界缩放 (Terminal Only)"
+    hypothesis: "训练期随机采样 R∈{1,2,3} 并绑定 α=1/R，检验无中间监督时的步长平滑性与浅层 R=1 表现。"
+    inference_scale_policies: [inv_total_rounds, fixed_0p5]
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: inv_total_rounds, alpha: null}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: LOOP-VH
+    question: Q3
+    parent: LOOP-S2
+    tier: runnable
+    title: "可变深度 + 固定步长 α=0.5 (Terminal Only)"
+    hypothesis: "解耦训练深度分布与 1/R 预算依赖，支持推理期真 Anytime 前缀截断。"
+    inference_scale_policies: [fixed_0p5, inv_total_rounds]
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q3-DEEP-SUP
+    question: Q3
+    parent: Q2-ADAPT-GATE
+    tier: runnable
+    title: "全轮终点直连监督 (Deep Supervision, Looped-DiT 风格)"
+    hypothesis: "每个中间轮直接回归最终速度场 v*（计入额外 readout FLOPs），检验是否加速浅层但限制深层进一步细化。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      objective:
+        prefix: {kind: prefix_full_target, weight: 0.25, reduction: mean_over_requested_prefixes, rescale_existing_prefix: false}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q3-TRAJ-SUP
+    question: Q3
+    parent: Q2-ADAPT-GATE
+    tier: runnable
+    title: "连续深度路径插值监督 (Depth Trajectory, LiFT 风格)"
+    hypothesis: "中间轮次拟合从初始读出 v0 到目标 v* 的线性插值路径，检验是否能消除“一步到位”冲动并扩大外推窗口。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      objective:
+        prefix: {kind: depth_trajectory, weight: 0.25, reduction: mean_over_requested_prefixes, rescale_existing_prefix: false}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q3-SELF-DISTILL
+    question: Q3
+    parent: Q2-ADAPT-GATE
+    tier: runnable
+    title: "轮内自蒸馏监督 (Intra-Loop Self-Distillation, ELT 风格)"
+    hypothesis: "用同一次前向最深轮的 stop-grad 预测蒸馏浅轮，测试单模型 Anytime 推理质量曲线。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      objective:
+        prefix: {kind: intra_loop_self_distill, weight: 0.25, reduction: mean_over_requested_prefixes, rescale_existing_prefix: false}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q3-TBPTT-G2
+    question: Q3
+    parent: Q2-ADAPT-GATE
+    tier: runnable
+    title: "深展开 + 截断反传 (R∈{2,4,6}, grad_visits=2, Huginn 风格)"
+    hypothesis: "前向跑更深循环而反向仅保留最后 2 轮梯度，检验在低显存/低反向算力下训练深循环的有效性。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 20
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [2, 4, 6], grad_visits: 2}
+      inference: {candidate_depths: [1, 2, 4, 6, 8, 12]}
+
+  # ==================== Q4: Diffusion Coupling (Eval & Allocation) ====================
+  - id: Q4-K-VS-NFE
+    question: Q4
+    parent: Q2-ADAPT-GATE
+    tier: eval_protocol
+    title: "等单图 FLOPs 二维扫描：步内循环 K vs 采样步数 NFE"
+    hypothesis: "固定单图推理预算 (如 0.6 / 1.2 TFLOPs)，在 (K∈{1,2,4,6}, NFE∈{25,50,100,250}) 网格上测绘真实 FID-50K 与墙钟帕累托前沿。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 4, 6]}
+
+  - id: Q4-NOISE-STAGE
+    question: Q4
+    parent: Q2-ADAPT-GATE
+    tier: eval_protocol
+    title: "全噪声区间 t∈[0,1] 边际循环价值与动态 K(t) 分配"
+    hypothesis: "全时间步开放循环训练后，按高/中/低噪声区间消融 K(t) 对 x0-MSE 与最终 FID 的真实贡献，取代人为 t=500 硬切。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  # ==================== Q5: Capacity (MoE) & Multimodal (MoT) Roadmap ====================
+  - id: Q5-LOOP-MOE
+    question: Q5
+    parent: Q2-MODERN-LOOP
+    tier: roadmap
+    title: "循环深度 × 稀疏专家容量双对齐验证 (Loop × Dropless MoE)"
+    hypothesis: "对比等非嵌入参数、等激活 FLOPs 的标准 MoE 与瘦高 Dense，严格检验参数重访与稀疏专家是否存在真协同。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        norm: rmsnorm
+        ffn: swiglu
+        pos_embed: rope_2d
+        qk_norm: true
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+  - id: Q5-LOOP-MOT
+    question: Q5
+    parent: Q5-LOOP-MOE
+    tier: roadmap
+    title: "多模态双塔异构循环 (Looped Mixture-of-Transformers: T2I & Unified)"
+    hypothesis: "在图文联合 MoT 架构中对比“仅视觉生成塔循环”与“图文双塔同步共循环”的对齐与生成效率。"
+    physical_blocks: 8
+    expected_mean_executed_blocks: 12
+    overrides:
+      model:
+        norm: rmsnorm
+        ffn: swiglu
+        pos_embed: rope_2d
+        qk_norm: true
+        topology: {kind: sandwich, prelude: 2, core: 4, coda: 2, share_core: true}
+        residual: {scope: sublayer, rule: constant, alpha: 0.5, adaptive_gate: true}
+      loop_train: {distribution: uniform_discrete, values: [1, 2, 3]}
+      inference: {candidate_depths: [1, 2, 3, 4, 6, 8]}
+
+evaluation_policy_overrides:
+  fixed_0p5:
+    model:
+      residual:
+        rule: constant
+        alpha: 0.5
+  inv_total_rounds:
+    model:
+      residual:
+        rule: inv_total_rounds
+        alpha: null
