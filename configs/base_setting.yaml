@@ -38,6 +38,7 @@ model:
   num_classes: 1000
   norm: layernorm
   ffn: gelu
+  pos_embed: sincos_2d
   qk_norm: false
   attention_backend: reference  # Record and test any accelerated backend.
   class_dropout_prob: 0.1

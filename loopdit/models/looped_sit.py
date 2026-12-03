@@ -16,6 +16,7 @@ from models.sit import (
     SiT,
     SiTBlock,
     TimestepEmbedder,
+    build_2d_rope_cache,
     get_2d_sincos_pos_embed,
 )
 
@@ -47,6 +48,9 @@ class LoopedSiT(nn.Module):
         class_dropout_prob: float = 0.1,
         num_classes: int = 1000,
         qk_norm: bool = False,
+        norm_type: str = "layernorm",
+        ffn_type: str = "gelu",
+        pos_embed_type: str = "sincos_2d",
         fused_attn: bool = True,
         prediction_type: str = "velocity",
         default_scale_scope: str = "sublayer",
@@ -93,12 +97,27 @@ class LoopedSiT(nn.Module):
         self.default_alpha = default_alpha
         self.default_depth_grid = default_depth_grid
 
-        block_kwargs = {"qk_norm": qk_norm, "fused_attn": fused_attn}
+        self.norm_type = str(norm_type)
+        self.ffn_type = str(ffn_type)
+        self.pos_embed_type = str(pos_embed_type)
+        block_kwargs = {
+            "qk_norm": qk_norm,
+            "norm_type": self.norm_type,
+            "ffn_type": self.ffn_type,
+            "fused_attn": fused_attn,
+        }
         self.x_embedder = PatchEmbed(input_size, patch_size, in_channels, hidden_size, bias=True)
         self.t_embedder = TimestepEmbedder(hidden_size)
         self.y_embedder = LabelEmbedder(num_classes, hidden_size, class_dropout_prob)
         num_patches = self.x_embedder.num_patches
         self.pos_embed = nn.Parameter(torch.zeros(1, num_patches, hidden_size), requires_grad=False)
+        if self.pos_embed_type == "rope_2d":
+            grid_sz = int(num_patches**0.5)
+            rope_cos, rope_sin = build_2d_rope_cache(grid_sz, hidden_size // num_heads)
+            self.register_buffer("_rope_cos", rope_cos, persistent=False)
+            self.register_buffer("_rope_sin", rope_sin, persistent=False)
+        elif self.pos_embed_type != "sincos_2d":
+            raise ValueError(f"Unsupported pos_embed_type: {self.pos_embed_type!r}")
 
         self.prelude = nn.ModuleList(
             [SiTBlock(hidden_size, num_heads, mlp_ratio=mlp_ratio, **block_kwargs) for _ in range(self.prelude_depth)]
@@ -153,6 +172,11 @@ class LoopedSiT(nn.Module):
         x = torch.einsum("nhwpqc->nchpwq", x)
         return x.reshape(shape=(x.shape[0], c, h * p, w * p))
 
+    def _rope_tables(self) -> Optional[tuple[torch.Tensor, torch.Tensor]]:
+        if self.pos_embed_type == "rope_2d":
+            return (self._rope_cos, self._rope_sin)
+        return None
+
     def prepare(
         self,
         x_t: torch.Tensor,
@@ -163,7 +187,9 @@ class LoopedSiT(nn.Module):
         dropout_generator: Optional[torch.Generator] = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Embed inputs, apply label dropout once, and run prelude blocks."""
-        state = self.x_embedder(x_t) + self.pos_embed
+        state = self.x_embedder(x_t)
+        if self.pos_embed_type == "sincos_2d":
+            state = state + self.pos_embed
         t_emb = self.t_embedder(noise_time)
         y_emb = self.y_embedder(
             y,
@@ -172,8 +198,9 @@ class LoopedSiT(nn.Module):
             generator=dropout_generator,
         )
         cond = t_emb + y_emb
+        rope = self._rope_tables()
         for block in self.prelude:
-            state = block(state, cond)
+            state = block(state, cond, rope_cos_sin=rope)
         return state, cond
 
     def recurrent_step(
@@ -189,6 +216,7 @@ class LoopedSiT(nn.Module):
             raise RuntimeError("Dense topology does not support recurrent_step")
 
         state_in = state
+        rope = self._rope_tables()
         if step.scale_scope == "sublayer":
             for block in self.core:
                 state = block(
@@ -196,11 +224,12 @@ class LoopedSiT(nn.Module):
                     cond,
                     residual_scale_attn=step.residual_alpha_attn,
                     residual_scale_mlp=step.residual_alpha_mlp,
+                    rope_cos_sin=rope,
                 )
         elif step.scale_scope == "whole_core":
             h = state
             for block in self.core:
-                h = block(h, cond, residual_scale_attn=1.0, residual_scale_mlp=1.0)
+                h = block(h, cond, residual_scale_attn=1.0, residual_scale_mlp=1.0, rope_cos_sin=rope)
             alpha = 0.5 * (step.residual_alpha_attn + step.residual_alpha_mlp)
             state = state + alpha * (h - state)
         else:
@@ -212,8 +241,9 @@ class LoopedSiT(nn.Module):
     def readout(self, state: torch.Tensor, cond: torch.Tensor) -> torch.Tensor:
         """Apply coda blocks + final_layer + unpatchify."""
         h = state
+        rope = self._rope_tables()
         for block in self.coda:
-            h = block(h, cond)
+            h = block(h, cond, rope_cos_sin=rope)
         h = self.final_layer(h, cond)
         return self.unpatchify(h)
 
@@ -428,6 +458,9 @@ def build_model_from_config(cfg: dict[str, Any]) -> LoopedSiT:
         class_dropout_prob=float(m["class_dropout_prob"]),
         num_classes=int(m["num_classes"]),
         qk_norm=bool(m.get("qk_norm", False)),
+        norm_type=str(m.get("norm", "layernorm")),
+        ffn_type=str(m.get("ffn", "gelu")),
+        pos_embed_type=str(m.get("pos_embed", "sincos_2d")),
         fused_attn=(m.get("attention_backend", "reference") != "math_only"),
         prediction_type=str(cfg["objective"]["prediction"]),
         default_scale_scope=str(res["scope"]),

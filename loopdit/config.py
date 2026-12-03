@@ -31,6 +31,9 @@ DENSE_TOPOLOGY_KEYS = {"kind", "depth", "prelude", "core", "coda", "share_core"}
 VALID_CACHE_KINDS = {"sampled_latent", "posterior_mean_std", "posterior_mean_logvar", "unresolved"}
 VALID_RESIDUAL_SCOPES = {"sublayer", "whole_core"}
 VALID_RESIDUAL_RULES = {"constant", "inv_total_rounds"}
+VALID_NORMS = {"layernorm", "rmsnorm"}
+VALID_FFNS = {"gelu", "swiglu"}
+VALID_POS_EMBEDS = {"sincos_2d", "rope_2d"}
 VALID_PREFIX_KINDS = {"none", "prefix_full_target"}
 VALID_DENOISING_NORM = {"sum_to_one", "sum"}
 
@@ -186,6 +189,12 @@ def validate_config(
 
     # 2. Model dimensions & topology
     model = cfg["model"]
+    if model.get("norm", "layernorm") not in VALID_NORMS:
+        raise ConfigError(f"Invalid model.norm: {model.get('norm')!r}")
+    if model.get("ffn", "gelu") not in VALID_FFNS:
+        raise ConfigError(f"Invalid model.ffn: {model.get('ffn')!r}")
+    if model.get("pos_embed", "sincos_2d") not in VALID_POS_EMBEDS:
+        raise ConfigError(f"Invalid model.pos_embed: {model.get('pos_embed')!r}")
     if int(model["hidden_size"]) != int(model["final_hidden_size"]):
         raise ConfigError(
             f"model.final_hidden_size ({model['final_hidden_size']}) must match model.hidden_size ({model['hidden_size']})"
