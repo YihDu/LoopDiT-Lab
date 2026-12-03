@@ -101,6 +101,53 @@ class SyntheticLatentDataset:
         }
 
 
+def build_optimizer(
+    train_model: torch.nn.Module,
+    raw_model: LoopedSiT,
+    tr_cfg: dict[str, Any],
+) -> torch.optim.Optimizer:
+    lr = float(tr_cfg["learning_rate"])
+    betas = tuple(float(x) for x in tr_cfg["betas"])
+    wd = float(tr_cfg["weight_decay"])
+    eps = float(tr_cfg["epsilon"])
+    core_scale = float(tr_cfg.get("core_output_lr_scale", 1.0))
+
+    if abs(core_scale - 1.0) < 1e-12:
+        return torch.optim.AdamW(train_model.parameters(), lr=lr, betas=betas, weight_decay=wd, eps=eps)
+
+    core_out_ids: set[int] = set()
+    for blk in raw_model.core:
+        for p in blk.attn.proj.parameters():
+            core_out_ids.add(id(p))
+        out_linear = getattr(blk.mlp, "fc2", None) or getattr(blk.mlp, "w3", None)
+        if out_linear is not None:
+            for p in out_linear.parameters():
+                core_out_ids.add(id(p))
+
+    base_params = [p for p in train_model.parameters() if id(p) not in core_out_ids]
+    core_out_params = [p for p in train_model.parameters() if id(p) in core_out_ids]
+    groups = [
+        {"params": base_params, "lr": lr, "weight_decay": wd},
+        {"params": core_out_params, "lr": lr * core_scale, "weight_decay": wd / core_scale},
+    ]
+    return torch.optim.AdamW(groups, lr=lr, betas=betas, weight_decay=wd, eps=eps)
+
+
+def compute_regional_grad_norms(raw_model: LoopedSiT) -> dict[str, float]:
+    def _norm_of(mod_list: torch.nn.ModuleList) -> float:
+        sq = 0.0
+        for p in mod_list.parameters():
+            if p.grad is not None:
+                sq += float(p.grad.detach().float().pow(2).sum().item())
+        return sq ** 0.5
+
+    return {
+        "grad_norm_prelude": _norm_of(raw_model.prelude),
+        "grad_norm_core": _norm_of(raw_model.core),
+        "grad_norm_coda": _norm_of(raw_model.coda),
+    }
+
+
 def resolve_batch_schedule(
     cfg: dict[str, Any],
     *,
@@ -199,13 +246,7 @@ def run_training(
     train_model: torch.nn.Module = DDP(model) if distributed else model
 
     tr = cfg["training"]
-    optimizer = torch.optim.AdamW(
-        train_model.parameters(),
-        lr=float(tr["learning_rate"]),
-        betas=tuple(float(x) for x in tr["betas"]),
-        weight_decay=float(tr["weight_decay"]),
-        eps=float(tr["epsilon"]),
-    )
+    optimizer = build_optimizer(train_model, model, tr)
 
     # 2. Dataset & resumable cursor
     if synthetic:
@@ -252,6 +293,7 @@ def run_training(
 
     loop_values = [int(r) for r in cfg["loop_train"]["values"]]
     sync_r = bool(cfg["loop_train"].get("synchronized_across_ranks", True))
+    grad_visits = cfg["loop_train"].get("grad_visits")
     prefix_cfg = cfg["objective"]["prefix"]
     prefix_kind = str(prefix_cfg["kind"])
     prefix_weight = float(prefix_cfg["weight"])
@@ -319,6 +361,7 @@ def run_training(
                         loop_plan=plan,
                         force_drop_ids=drop_mask,
                         record_initial_readout=need_initial_readout,
+                        grad_visits=grad_visits,
                     )
                     loss, loss_parts = compute_denoising_loss(
                         out,
@@ -357,6 +400,7 @@ def run_training(
             )
 
         # Optimizer step boundary (sync_gradients)
+        regional_grads = compute_regional_grad_norms(raw_model)
         pre_clip_norm = float(torch.nn.utils.clip_grad_norm_(train_model.parameters(), grad_clip).item())
         clipped = pre_clip_norm > grad_clip
         if clipped:
@@ -373,6 +417,7 @@ def run_training(
             "num_rounds": num_rounds,
             "loss_total": step_loss_accum,
             "grad_norm_pre_clip": pre_clip_norm,
+            **regional_grads,
             "grad_clipped": clipped,
             "clip_rate_cum": clip_count / max(1, step - start_step),
             "global_batch_size": global_bs,

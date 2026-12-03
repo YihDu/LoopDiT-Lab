@@ -83,6 +83,7 @@ loop_train:
   granularity: optimizer_update
   synchronized_across_ranks: true
   depth_grid: none
+  grad_visits: null
 objective:
   prediction: velocity
   path: linear
@@ -107,6 +108,7 @@ training:
   precision: bf16
   optimizer: adamw
   learning_rate: 0.0001
+  core_output_lr_scale: 1.0
   betas:
   - 0.9
   - 0.999

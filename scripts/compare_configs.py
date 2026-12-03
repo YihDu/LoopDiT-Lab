@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Pre-flight CPU budget comparison and effective config diff for LoopDiT-Lab.
 
-Inspired by LoopTitan's pre-train budget contract, adapted to Diffusion Transformers:
-  - unique_params
-  - train_flops_per_update (3x forward * global_batch_size, expected over loop_train.values)
+Enforces dual-community fairness standards (LoopTitan + SiT/REPA):
+  - unique_non_embedding_params (excludes PatchEmbed, Timestep/Label embedders, and FinalLayer)
+  - unique_params (full model owner parameters)
+  - train_flops_per_update (accounts for sampled-depth expectation, p50/p95 quantiles, prefix readouts & grad_visits)
   - gen_flops_per_sample (at representative K, NFE=num_steps, CFG branches)
 """
 from __future__ import annotations
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from loopdit.config import canonical_config_hash, load_yaml, validate_config
-from loopdit.models.looped_sit import build_model_from_config
+from loopdit.models.looped_sit import LoopedSiT, build_model_from_config
 from loopdit.training.budget import estimate_sit_forward_flops
 
 
@@ -31,19 +32,66 @@ def diff_nested(left: Any, right: Any, prefix: str = "") -> dict[str, dict[str, 
     return out
 
 
-def compute_analytical_profile(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Compute analytical params, train FLOPs/update, and gen FLOPs/sample on CPU."""
-    model = build_model_from_config(cfg)
-    unique_params = int(sum(p.numel() for p in model.parameters()))
+def count_model_parameters(model: LoopedSiT) -> dict[str, int]:
+    embed_and_head_ids: set[int] = set()
+    for mod in (model.x_embedder, model.t_embedder, model.y_embedder, model.final_layer):
+        for p in mod.parameters():
+            embed_and_head_ids.add(id(p))
 
-    loop_values = [int(v) for v in cfg["loop_train"]["values"]]
-    mean_r = float(sum(loop_values)) / float(len(loop_values))
+    total = 0
+    non_embed = 0
+    seen: set[int] = set()
+    for p in model.parameters():
+        if id(p) in seen:
+            continue
+        seen.add(id(p))
+        n = p.numel()
+        total += n
+        if id(p) not in embed_and_head_ids:
+            non_embed += n
+    return {
+        "unique_params": int(total),
+        "unique_non_embedding_params": int(non_embed),
+        "embedding_and_head_params": int(total - non_embed),
+    }
+
+
+def _single_round_update_flops(
+    model: LoopedSiT,
+    cfg: dict[str, Any],
+    r_val: int,
+) -> float:
     global_bs = int(cfg["training"]["global_batch_size"])
+    prefix_kind = str(cfg["objective"]["prefix"]["kind"])
+    prefix_weight = float(cfg["objective"]["prefix"]["weight"])
+    grad_visits = cfg["loop_train"].get("grad_visits")
 
-    # Expected training forward FLOPs per sample across loop_train.values
-    fwd_per_r: list[float] = []
-    for r_val in loop_values:
-        info = estimate_sit_forward_flops(
+    extra_prefix_readouts = 0
+    if prefix_kind != "none" and prefix_weight > 0.0 and r_val > 1:
+        extra_prefix_readouts += (r_val - 1)
+        if prefix_kind == "depth_trajectory":
+            extra_prefix_readouts += 1
+    total_readouts = 1 + extra_prefix_readouts
+
+    fwd = estimate_sit_forward_flops(
+        batch_size=1,
+        num_tokens=model.x_embedder.num_patches,
+        hidden_size=model.hidden_size,
+        mlp_ratio=model.mlp_ratio,
+        in_channels=model.in_channels,
+        patch_size=model.patch_size,
+        out_channels=model.out_channels,
+        prelude_blocks=model.prelude_depth,
+        core_blocks=model.core_depth * (r_val if model.topology_kind == "sandwich" else 0),
+        coda_blocks=model.coda_depth * total_readouts,
+        readout_calls=total_readouts,
+    )
+    if grad_visits is None or model.topology_kind == "dense" or int(grad_visits) >= r_val:
+        bwd_flops = 2.0 * float(fwd["total_forward_flops"])
+    else:
+        # Truncated BPTT: backward covers coda + final_layer + last min(r_val, grad_visits) core visits
+        g_vis = min(r_val, int(grad_visits))
+        bwd_sub = estimate_sit_forward_flops(
             batch_size=1,
             num_tokens=model.x_embedder.num_patches,
             hidden_size=model.hidden_size,
@@ -51,23 +99,37 @@ def compute_analytical_profile(cfg: dict[str, Any]) -> dict[str, Any]:
             in_channels=model.in_channels,
             patch_size=model.patch_size,
             out_channels=model.out_channels,
-            prelude_blocks=model.prelude_depth,
-            core_blocks=model.core_depth * (r_val if model.topology_kind == "sandwich" else 0),
-            coda_blocks=model.coda_depth,
-            readout_calls=1,
+            prelude_blocks=0,
+            core_blocks=model.core_depth * g_vis,
+            coda_blocks=model.coda_depth * total_readouts,
+            readout_calls=total_readouts,
         )
-        fwd_per_r.append(float(info["total_forward_flops"]))
-    mean_fwd_per_sample = sum(fwd_per_r) / len(fwd_per_r)
-    train_flops_per_update = 3.0 * mean_fwd_per_sample * global_bs
+        bwd_flops = 2.0 * float(bwd_sub["total_forward_flops"])
 
-    # Representative generation FLOPs per sample at native K (round(mean_r) for sandwich, 1 for dense)
+    return (float(fwd["total_forward_flops"]) + bwd_flops) * global_bs
+
+
+def compute_analytical_profile(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Compute analytical total/non-embed params, train FLOPs (mean + p50/p95), and gen FLOPs/sample on CPU."""
+    model = build_model_from_config(cfg)
+    p_counts = count_model_parameters(model)
+
+    loop_values = sorted(int(v) for v in cfg["loop_train"]["values"])
+    mean_r = float(sum(loop_values)) / float(len(loop_values))
+
+    per_r_update = [_single_round_update_flops(model, cfg, r_val) for r_val in loop_values]
+    train_flops_per_update = sum(per_r_update) / len(per_r_update)
+    p50_idx = int(0.50 * (len(per_r_update) - 1))
+    p95_idx = int(math.ceil(0.95 * len(per_r_update)) - 1)
+    p50_train_flops = per_r_update[max(0, p50_idx)]
+    p95_train_flops = per_r_update[max(0, min(len(per_r_update) - 1, p95_idx))]
+
     rep_k = 1 if model.topology_kind == "dense" else int(round(mean_r))
     inf = cfg["inference"]
     num_steps = int(inf["num_steps"])
     sampler = str(inf["sampler"])
     cfg_scale = float(inf["cfg_scale"])
     g_lo, g_hi = float(inf["guidance_interval"][0]), float(inf["guidance_interval"][1])
-    # Branches per denoiser step: 2 when CFG > 1 inside guidance interval, else 1
     cfg_active_frac = max(0.0, min(1.0, g_hi - g_lo)) if cfg_scale > 1.0 else 0.0
     branches_per_call = 1.0 + cfg_active_frac
     calls_per_step = 2.0 if sampler == "heun_ode" else 1.0
@@ -99,8 +161,10 @@ def compute_analytical_profile(cfg: dict[str, Any]) -> dict[str, Any]:
         "topology": model.topology_kind,
         "physical_blocks": phys_blocks,
         "mean_executed_blocks": round(mean_exec_blocks, 3),
-        "unique_params": unique_params,
+        **p_counts,
         "train_flops_per_update": train_flops_per_update,
+        "train_flops_p50": p50_train_flops,
+        "train_flops_p95": p95_train_flops,
         "gen_flops_per_sample": gen_flops_per_sample,
         "rep_eval_K": rep_k,
         "eval_num_steps": num_steps,
@@ -124,7 +188,12 @@ def compare_configs(
     ref_prof = compute_analytical_profile(ref_cfg)
     cand_prof = compute_analytical_profile(cand_cfg)
 
-    budget_keys = ("unique_params", "train_flops_per_update", "gen_flops_per_sample")
+    budget_keys = (
+        "unique_non_embedding_params",
+        "unique_params",
+        "train_flops_per_update",
+        "gen_flops_per_sample",
+    )
     matched: dict[str, dict[str, Any]] = {}
     different: dict[str, dict[str, Any]] = {}
     for key in budget_keys:
@@ -179,7 +248,7 @@ def main() -> None:
     for section_name, section in (("MATCHED", res["matched_budgets"]), ("DIFFERENT", res["different_budgets"])):
         for k, v in section.items():
             pct = v["rel_diff"] * 100.0
-            print(f"  [{section_name:9s}] {k:24s} ref={v['reference']:,.3g}  cand={v['candidate']:,.3g}  ({pct:+.2f}%)")
+            print(f"  [{section_name:9s}] {k:28s} ref={v['reference']:,.3g}  cand={v['candidate']:,.3g}  ({pct:+.2f}%)")
     print(f"Effective config diff ({len(res['effective_config_diff'])} fields):")
     for k, v in res["effective_config_diff"].items():
         print(f"  - {k}: {v['reference']!r} -> {v['candidate']!r}")

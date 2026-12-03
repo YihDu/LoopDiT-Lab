@@ -78,6 +78,7 @@ loop_train:
   granularity: optimizer_update
   synchronized_across_ranks: true
   depth_grid: none
+  grad_visits: null  # null = full BPTT; int G >= 1 = detach before last G visits.
 objective:
   prediction: velocity
   path: linear
@@ -102,6 +103,7 @@ training:
   precision: bf16
   optimizer: adamw
   learning_rate: 0.0001
+  core_output_lr_scale: 1.0  # Scales core attn.proj & mlp out_proj LR by s and WD by 1/s.
   betas: [0.9, 0.999]
   weight_decay: 0.0
   epsilon: 0.00000001

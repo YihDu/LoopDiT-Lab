@@ -449,6 +449,7 @@ class LoopedSiT(nn.Module):
         record_trace: bool = False,
         return_feature_taps: bool = False,
         record_initial_readout: bool = False,
+        grad_visits: Optional[int] = None,
     ) -> ModelOutput:
         if loop_plan is None:
             loop_plan = self.make_plan(num_rounds=num_rounds)
@@ -476,14 +477,31 @@ class LoopedSiT(nn.Module):
             readout_calls += 1
 
         if self.topology_kind == "sandwich":
+            first_grad_round = (
+                max(1, loop_plan.num_rounds - int(grad_visits) + 1)
+                if grad_visits is not None
+                else 1
+            )
             for step in loop_plan.steps:
-                state, step_stats = self.recurrent_step(
-                    state,
-                    cond,
-                    step,
-                    anchor_state=anchor_state,
-                    record_trace=record_trace,
-                )
+                use_grad = (step.round_index >= first_grad_round)
+                if not use_grad:
+                    with torch.no_grad():
+                        state, step_stats = self.recurrent_step(
+                            state,
+                            cond,
+                            step,
+                            anchor_state=anchor_state,
+                            record_trace=record_trace,
+                        )
+                    state = state.detach()
+                else:
+                    state, step_stats = self.recurrent_step(
+                        state,
+                        cond,
+                        step,
+                        anchor_state=anchor_state,
+                        record_trace=record_trace,
+                    )
                 if record_trace and step_stats is not None:
                     round_traces.append({"round": step.round_index, **step_stats})
                 if return_feature_taps:

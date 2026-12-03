@@ -214,6 +214,13 @@ def validate_config(
     if not isinstance(cand_depths, list) or not cand_depths or any((not isinstance(k, int) or k < 1) for k in cand_depths):
         raise ConfigError(f"inference.candidate_depths must be a non-empty list of ints >= 1, got {cand_depths!r}")
 
+    gv = loop_train.get("grad_visits")
+    if gv is not None and (not isinstance(gv, int) or gv < 1):
+        raise ConfigError(f"loop_train.grad_visits must be null or int >= 1, got {gv!r}")
+    lr_scale = float(cfg["training"].get("core_output_lr_scale", 1.0))
+    if lr_scale <= 0.0:
+        raise ConfigError(f"training.core_output_lr_scale must be > 0, got {lr_scale}")
+
     if kind == "dense":
         if topo.get("prelude") is not None or topo.get("core") is not None or topo.get("coda") is not None:
             raise ConfigError("Dense topology must not specify prelude/core/coda")
