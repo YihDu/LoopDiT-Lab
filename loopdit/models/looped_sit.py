@@ -1,0 +1,437 @@
+"""LoopedSiT: separates prepare, recurrent core execution, and readout with true parameter sharing."""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+import torch
+import torch.nn as nn
+
+from loopdit.diagnostics.trace import compute_residual_step_stats
+from loopdit.models.loop_plan import LoopPlan, LoopStep, build_loop_plan, can_reuse_prefix_as_full_rollout
+from loopdit.models.readout import ModelOutput
+from models.sit import (
+    FinalLayer,
+    LabelEmbedder,
+    PatchEmbed,
+    SiT,
+    SiTBlock,
+    TimestepEmbedder,
+    get_2d_sincos_pos_embed,
+)
+
+
+class LoopedSiT(nn.Module):
+    """Unified dense/looped SiT backbone.
+
+    - `topology_kind == "dense"`: `prelude` holds all `depth` blocks, `core` and `coda` are empty.
+      Only `num_rounds == 1` is permitted.
+    - `topology_kind == "sandwich"`: `prelude` (P blocks) -> `core` (C blocks repeated R times with
+      true shared Parameter objects when `share_core=True`) -> `coda` (Q blocks) -> `final_layer`.
+    """
+
+    def __init__(
+        self,
+        *,
+        topology_kind: str = "sandwich",
+        depth: Optional[int] = None,
+        prelude_depth: int = 2,
+        core_depth: int = 4,
+        coda_depth: int = 2,
+        share_core: bool = True,
+        input_size: int = 32,
+        patch_size: int = 2,
+        in_channels: int = 4,
+        hidden_size: int = 384,
+        num_heads: int = 6,
+        mlp_ratio: float = 4.0,
+        class_dropout_prob: float = 0.1,
+        num_classes: int = 1000,
+        qk_norm: bool = False,
+        fused_attn: bool = True,
+        prediction_type: str = "velocity",
+        default_scale_scope: str = "sublayer",
+        default_scale_rule: str = "constant",
+        default_alpha: Optional[float] = 1.0,
+        default_depth_grid: str = "none",
+    ):
+        super().__init__()
+        if topology_kind not in {"dense", "sandwich"}:
+            raise ValueError(f"Unsupported topology_kind: {topology_kind!r}")
+        if topology_kind == "dense":
+            if depth is None or depth <= 0:
+                raise ValueError(f"Dense topology requires depth > 0, got {depth!r}")
+            prelude_depth, core_depth, coda_depth = int(depth), 0, 0
+            share_core = False
+        else:
+            if core_depth <= 0 or prelude_depth < 0 or coda_depth < 0:
+                raise ValueError(
+                    f"Invalid sandwich depths: P={prelude_depth}, C={core_depth}, Q={coda_depth}"
+                )
+            if not share_core:
+                raise ValueError("Untied sandwich core must be instantiated explicitly as dense or separate blocks")
+
+        self.topology_kind = topology_kind
+        self.prelude_depth = int(prelude_depth)
+        self.core_depth = int(core_depth)
+        self.coda_depth = int(coda_depth)
+        self.share_core = bool(share_core)
+        self.physical_blocks = self.prelude_depth + self.core_depth + self.coda_depth
+
+        self.input_size = int(input_size)
+        self.patch_size = int(patch_size)
+        self.in_channels = int(in_channels)
+        self.out_channels = int(in_channels)
+        self.hidden_size = int(hidden_size)
+        self.num_heads = int(num_heads)
+        self.mlp_ratio = float(mlp_ratio)
+        self.class_dropout_prob = float(class_dropout_prob)
+        self.num_classes = int(num_classes)
+        self.prediction_type = prediction_type
+
+        self.default_scale_scope = default_scale_scope
+        self.default_scale_rule = default_scale_rule
+        self.default_alpha = default_alpha
+        self.default_depth_grid = default_depth_grid
+
+        block_kwargs = {"qk_norm": qk_norm, "fused_attn": fused_attn}
+        self.x_embedder = PatchEmbed(input_size, patch_size, in_channels, hidden_size, bias=True)
+        self.t_embedder = TimestepEmbedder(hidden_size)
+        self.y_embedder = LabelEmbedder(num_classes, hidden_size, class_dropout_prob)
+        num_patches = self.x_embedder.num_patches
+        self.pos_embed = nn.Parameter(torch.zeros(1, num_patches, hidden_size), requires_grad=False)
+
+        self.prelude = nn.ModuleList(
+            [SiTBlock(hidden_size, num_heads, mlp_ratio=mlp_ratio, **block_kwargs) for _ in range(self.prelude_depth)]
+        )
+        self.core = nn.ModuleList(
+            [SiTBlock(hidden_size, num_heads, mlp_ratio=mlp_ratio, **block_kwargs) for _ in range(self.core_depth)]
+        )
+        self.coda = nn.ModuleList(
+            [SiTBlock(hidden_size, num_heads, mlp_ratio=mlp_ratio, **block_kwargs) for _ in range(self.coda_depth)]
+        )
+        self.final_layer = FinalLayer(hidden_size, patch_size, self.out_channels)
+
+        self.initialize_weights()
+
+    def initialize_weights(self) -> None:
+        def _basic_init(module: nn.Module) -> None:
+            if isinstance(module, nn.Linear):
+                nn.init.xavier_uniform_(module.weight)
+                if module.bias is not None:
+                    nn.init.constant_(module.bias, 0)
+
+        self.apply(_basic_init)
+
+        pos_embed = get_2d_sincos_pos_embed(
+            self.pos_embed.shape[-1], int(self.x_embedder.num_patches**0.5)
+        )
+        self.pos_embed.data.copy_(torch.from_numpy(pos_embed).float().unsqueeze(0))
+
+        w = self.x_embedder.proj.weight.data
+        nn.init.xavier_uniform_(w.view([w.shape[0], -1]))
+        nn.init.constant_(self.x_embedder.proj.bias, 0)
+
+        nn.init.normal_(self.y_embedder.embedding_table.weight, std=0.02)
+        nn.init.normal_(self.t_embedder.mlp[0].weight, std=0.02)
+        nn.init.normal_(self.t_embedder.mlp[2].weight, std=0.02)
+
+        for block in list(self.prelude) + list(self.core) + list(self.coda):
+            nn.init.constant_(block.adaLN_modulation[-1].weight, 0)
+            nn.init.constant_(block.adaLN_modulation[-1].bias, 0)
+
+        nn.init.constant_(self.final_layer.adaLN_modulation[-1].weight, 0)
+        nn.init.constant_(self.final_layer.adaLN_modulation[-1].bias, 0)
+        nn.init.constant_(self.final_layer.linear.weight, 0)
+        nn.init.constant_(self.final_layer.linear.bias, 0)
+
+    def unpatchify(self, x: torch.Tensor) -> torch.Tensor:
+        c = self.out_channels
+        p = self.x_embedder.patch_size[0]
+        h = w = int(x.shape[1] ** 0.5)
+        assert h * w == x.shape[1]
+        x = x.reshape(shape=(x.shape[0], h, w, p, p, c))
+        x = torch.einsum("nhwpqc->nchpwq", x)
+        return x.reshape(shape=(x.shape[0], c, h * p, w * p))
+
+    def prepare(
+        self,
+        x_t: torch.Tensor,
+        noise_time: torch.Tensor,
+        y: torch.Tensor,
+        *,
+        force_drop_ids: Optional[torch.Tensor] = None,
+        dropout_generator: Optional[torch.Generator] = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Embed inputs, apply label dropout once, and run prelude blocks."""
+        state = self.x_embedder(x_t) + self.pos_embed
+        t_emb = self.t_embedder(noise_time)
+        y_emb = self.y_embedder(
+            y,
+            self.training,
+            force_drop_ids=force_drop_ids,
+            generator=dropout_generator,
+        )
+        cond = t_emb + y_emb
+        for block in self.prelude:
+            state = block(state, cond)
+        return state, cond
+
+    def recurrent_step(
+        self,
+        state: torch.Tensor,
+        cond: torch.Tensor,
+        step: LoopStep,
+        *,
+        record_trace: bool = False,
+    ) -> tuple[torch.Tensor, Optional[dict[str, float]]]:
+        """Run one pass of `self.core` with explicit scale_scope semantics."""
+        if self.topology_kind == "dense":
+            raise RuntimeError("Dense topology does not support recurrent_step")
+
+        state_in = state
+        if step.scale_scope == "sublayer":
+            for block in self.core:
+                state = block(
+                    state,
+                    cond,
+                    residual_scale_attn=step.residual_alpha_attn,
+                    residual_scale_mlp=step.residual_alpha_mlp,
+                )
+        elif step.scale_scope == "whole_core":
+            h = state
+            for block in self.core:
+                h = block(h, cond, residual_scale_attn=1.0, residual_scale_mlp=1.0)
+            alpha = 0.5 * (step.residual_alpha_attn + step.residual_alpha_mlp)
+            state = state + alpha * (h - state)
+        else:
+            raise ValueError(f"Unsupported scale_scope: {step.scale_scope!r}")
+
+        stats = compute_residual_step_stats(state_in, state) if record_trace else None
+        return state, stats
+
+    def readout(self, state: torch.Tensor, cond: torch.Tensor) -> torch.Tensor:
+        """Apply coda blocks + final_layer + unpatchify."""
+        h = state
+        for block in self.coda:
+            h = block(h, cond)
+        h = self.final_layer(h, cond)
+        return self.unpatchify(h)
+
+    def make_plan(
+        self,
+        num_rounds: int,
+        *,
+        scale_scope: Optional[str] = None,
+        scale_rule: Optional[str] = None,
+        alpha: Optional[float] = None,
+        depth_grid: Optional[str] = None,
+        request_kind: str = "full_rollout",
+        requested_prefix_rounds: tuple[int, ...] = (),
+    ) -> LoopPlan:
+        if self.topology_kind == "dense" and num_rounds != 1:
+            raise ValueError(f"Dense topology only accepts num_rounds=1, got {num_rounds}")
+        resolved_rule = self.default_scale_rule if scale_rule is None else scale_rule
+        resolved_alpha = self.default_alpha if (alpha is None and resolved_rule == "constant") else alpha
+        return build_loop_plan(
+            num_rounds=num_rounds,
+            scale_scope=self.default_scale_scope if scale_scope is None else scale_scope,
+            scale_rule=resolved_rule,
+            alpha=resolved_alpha,
+            depth_grid=self.default_depth_grid if depth_grid is None else depth_grid,
+            request_kind=request_kind,
+            requested_prefix_rounds=requested_prefix_rounds,
+        )
+
+    def forward(
+        self,
+        x_t: torch.Tensor,
+        noise_time: torch.Tensor,
+        y: torch.Tensor,
+        *,
+        loop_plan: Optional[LoopPlan] = None,
+        num_rounds: int = 1,
+        force_drop_ids: Optional[torch.Tensor] = None,
+        dropout_generator: Optional[torch.Generator] = None,
+        record_trace: bool = False,
+        return_feature_taps: bool = False,
+    ) -> ModelOutput:
+        if loop_plan is None:
+            loop_plan = self.make_plan(num_rounds=num_rounds)
+        if self.topology_kind == "dense" and loop_plan.num_rounds != 1:
+            raise ValueError(f"Dense topology only allows num_rounds=1, got {loop_plan.num_rounds}")
+
+        state, cond = self.prepare(
+            x_t,
+            noise_time,
+            y,
+            force_drop_ids=force_drop_ids,
+            dropout_generator=dropout_generator,
+        )
+
+        prefix_predictions: dict[int, torch.Tensor] = {}
+        feature_taps: dict[str, torch.Tensor] = {}
+        round_traces: list[dict[str, Any]] = []
+        prefix_set = set(loop_plan.requested_prefix_rounds)
+        readout_calls = 0
+
+        if self.topology_kind == "sandwich":
+            for step in loop_plan.steps:
+                state, step_stats = self.recurrent_step(state, cond, step, record_trace=record_trace)
+                if record_trace and step_stats is not None:
+                    round_traces.append({"round": step.round_index, **step_stats})
+                if return_feature_taps:
+                    feature_taps[f"core_round_{step.round_index}"] = state.detach()
+                if step.round_index in prefix_set and step.round_index < loop_plan.num_rounds:
+                    prefix_predictions[step.round_index] = self.readout(state, cond)
+                    readout_calls += 1
+        elif return_feature_taps:
+            feature_taps["prelude_end"] = state.detach()
+
+        final_prediction = self.readout(state, cond)
+        readout_calls += 1
+        if loop_plan.num_rounds in prefix_set:
+            prefix_predictions[loop_plan.num_rounds] = final_prediction
+
+        executed_core_blocks = self.core_depth * (loop_plan.num_rounds if self.topology_kind == "sandwich" else 0)
+        executed_coda_blocks = self.coda_depth * readout_calls
+        executed_blocks = self.prelude_depth + executed_core_blocks + executed_coda_blocks
+
+        trace_meta = loop_plan.to_metadata()
+        if round_traces:
+            trace_meta["round_traces"] = round_traces
+
+        cost_events = {
+            "prelude_blocks": self.prelude_depth,
+            "core_blocks": executed_core_blocks,
+            "coda_blocks": executed_coda_blocks,
+            "executed_blocks": executed_blocks,
+            "readout_calls": readout_calls,
+            "prefix_readout_calls": max(0, readout_calls - 1),
+            "physical_blocks": self.physical_blocks,
+        }
+
+        return ModelOutput(
+            prediction_type=self.prediction_type,
+            final_prediction=final_prediction,
+            prefix_predictions=prefix_predictions,
+            feature_taps=feature_taps,
+            trace_metadata=trace_meta,
+            cost_events=cost_events,
+        )
+
+    def full_rollout(
+        self,
+        x_t: torch.Tensor,
+        noise_time: torch.Tensor,
+        y: torch.Tensor,
+        *,
+        num_rounds: int,
+        scale_scope: Optional[str] = None,
+        scale_rule: Optional[str] = None,
+        alpha: Optional[float] = None,
+        force_drop_ids: Optional[torch.Tensor] = None,
+        record_trace: bool = False,
+    ) -> ModelOutput:
+        plan = self.make_plan(
+            num_rounds=num_rounds,
+            scale_scope=scale_scope,
+            scale_rule=scale_rule,
+            alpha=alpha,
+            request_kind="full_rollout",
+        )
+        return self.forward(
+            x_t,
+            noise_time,
+            y,
+            loop_plan=plan,
+            force_drop_ids=force_drop_ids,
+            record_trace=record_trace,
+        )
+
+    def prefix_of(
+        self,
+        x_t: torch.Tensor,
+        noise_time: torch.Tensor,
+        y: torch.Tensor,
+        *,
+        planned_rounds: int,
+        exit_rounds: tuple[int, ...],
+        as_standalone_budget: bool = False,
+        scale_scope: Optional[str] = None,
+        scale_rule: Optional[str] = None,
+        alpha: Optional[float] = None,
+        force_drop_ids: Optional[torch.Tensor] = None,
+        record_trace: bool = False,
+    ) -> ModelOutput:
+        plan = self.make_plan(
+            num_rounds=planned_rounds,
+            scale_scope=scale_scope,
+            scale_rule=scale_rule,
+            alpha=alpha,
+            request_kind="prefix_of",
+            requested_prefix_rounds=exit_rounds,
+        )
+        if as_standalone_budget:
+            for r in exit_rounds:
+                if not can_reuse_prefix_as_full_rollout(plan, r):
+                    raise ValueError(
+                        f"Cannot reuse prefix round {r} of planned K={planned_rounds} as standalone full_rollout({r}) "
+                        f"because plan has planned_budget_dependency=True (rule={plan.scale_rule})."
+                    )
+        return self.forward(
+            x_t,
+            noise_time,
+            y,
+            loop_plan=plan,
+            force_drop_ids=force_drop_ids,
+            record_trace=record_trace,
+        )
+
+
+def copy_weights_from_dense_sit(looped: LoopedSiT, dense: SiT) -> None:
+    """Copy parameters from a dense `models.sit.SiT` into a matching `LoopedSiT`
+    whose physical block count equals `len(dense.blocks)`."""
+    if looped.physical_blocks != len(dense.blocks):
+        raise ValueError(
+            f"Physical block mismatch: looped has {looped.physical_blocks}, dense has {len(dense.blocks)}"
+        )
+    looped.x_embedder.load_state_dict(dense.x_embedder.state_dict())
+    looped.t_embedder.load_state_dict(dense.t_embedder.state_dict())
+    looped.y_embedder.load_state_dict(dense.y_embedder.state_dict())
+    looped.pos_embed.data.copy_(dense.pos_embed.data)
+    looped.final_layer.load_state_dict(dense.final_layer.state_dict())
+
+    target_blocks = list(looped.prelude) + list(looped.core) + list(looped.coda)
+    for dst, src in zip(target_blocks, dense.blocks):
+        dst.load_state_dict(src.state_dict())
+
+
+def build_model_from_config(cfg: dict[str, Any]) -> LoopedSiT:
+    m = cfg["model"]
+    topo = m["topology"]
+    res = m["residual"]
+    data = cfg["data"]
+    latent_h = int(data["latent_shape"][1])
+    return LoopedSiT(
+        topology_kind=topo["kind"],
+        depth=topo.get("depth"),
+        prelude_depth=int(topo["prelude"]) if topo.get("prelude") is not None else 0,
+        core_depth=int(topo["core"]) if topo.get("core") is not None else 0,
+        coda_depth=int(topo["coda"]) if topo.get("coda") is not None else 0,
+        share_core=bool(topo.get("share_core", False)),
+        input_size=latent_h,
+        patch_size=int(m["patch_size"]),
+        in_channels=int(m["input_channels"]),
+        hidden_size=int(m["hidden_size"]),
+        num_heads=int(m["num_heads"]),
+        mlp_ratio=float(m["mlp_ratio"]),
+        class_dropout_prob=float(m["class_dropout_prob"]),
+        num_classes=int(m["num_classes"]),
+        qk_norm=bool(m.get("qk_norm", False)),
+        fused_attn=(m.get("attention_backend", "reference") != "math_only"),
+        prediction_type=str(cfg["objective"]["prediction"]),
+        default_scale_scope=str(res["scope"]),
+        default_scale_rule=str(res["rule"]),
+        default_alpha=res.get("alpha"),
+        default_depth_grid=str(cfg["loop_train"].get("depth_grid", "none")),
+    )

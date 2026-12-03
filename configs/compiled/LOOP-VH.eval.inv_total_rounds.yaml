@@ -1,0 +1,188 @@
+schema_version: loopdit_research_v1
+artifact_kind: implementation_spec
+baseline_profile: repa_sit_linear_v1
+upstream:
+  repo: sihyun-yu/REPA
+  revision: 67f714503e3892f993844aab088ffc5791c92613
+paths:
+  project: /home/jovyan/projects/loopdit/new/LoopDiT-Lab
+  asset_root: /data/dyh/loopdit
+  output_root: /data/dyh/loopdit/principles
+  assets_manifest: /home/jovyan/projects/loopdit/new/LoopDiT-Lab/docs/ASSETS.json
+data:
+  dataset: imagenet1k
+  resolution: 256
+  cache_kind: sampled_latent
+  stored_shape:
+  - 4
+  - 32
+  - 32
+  latent_shape:
+  - 4
+  - 32
+  - 32
+  moments_layout: null
+  vae_repo: stabilityai/sd-vae-ft-ema
+  vae_revision: 32db726da04f06c1
+  latent_scale: 0.18215
+  cache_is_scaled: true
+  crop_version: adm_center_crop_arr_256
+  augmentation: canonical
+  teacher_features: null
+  split_id_manifest: /home/jovyan/projects/loopdit/new/LoopDiT-Lab/docs/ASSETS.json
+model:
+  family: sit
+  size: S
+  hidden_size: 384
+  final_hidden_size: 384
+  num_heads: 6
+  mlp_ratio: 4.0
+  patch_size: 2
+  input_channels: 4
+  output_channels: 4
+  num_classes: 1000
+  norm: layernorm
+  ffn: gelu
+  qk_norm: false
+  attention_backend: reference
+  class_dropout_prob: 0.1
+  class_dropout_events_per_forward: 1
+  topology:
+    kind: sandwich
+    prelude: 2
+    core: 4
+    coda: 2
+    share_core: true
+  residual:
+    scope: sublayer
+    apply_to: core_attention_and_ffn
+    rule: inv_total_rounds
+    alpha: null
+  loop_condition:
+    kind: none
+    planned_budget_dependency: false
+  state:
+    input_reinjection: none
+    history: none
+  moe:
+    enabled: false
+    backend: torch_dropless
+    experts: null
+    top_k: null
+    expert_hidden_size: null
+loop_train:
+  distribution: uniform_discrete
+  values:
+  - 1
+  - 2
+  - 3
+  granularity: optimizer_update
+  synchronized_across_ranks: true
+  depth_grid: none
+objective:
+  prediction: velocity
+  path: linear
+  time_convention: clean_at_0_noise_at_1
+  target: epsilon_minus_clean_latent
+  time_sampling: uniform
+  terminal_weight: 1.0
+  denoising_weight_normalization: sum_to_one
+  prefix:
+    kind: none
+    weight: 0.0
+    reduction: mean_over_requested_prefixes
+    rescale_existing_prefix: false
+  representation:
+    enabled: false
+    teacher: null
+    teacher_revision: null
+    feature_site: null
+    weight: 0.0
+training:
+  initialization: scratch
+  precision: bf16
+  optimizer: adamw
+  learning_rate: 0.0001
+  betas:
+  - 0.9
+  - 0.999
+  weight_decay: 0.0
+  epsilon: 1.0e-08
+  grad_clip_norm: 1.0
+  global_batch_size: 256
+  per_device_batch_size: null
+  grad_accumulation_steps: null
+  ema_decay: 0.9999
+  ema_update_boundary: optimizer_step
+  activation_checkpointing: false
+  compile: false
+  seed: 42
+  budget:
+    mode: measured_training_compute
+    target_tflops: null
+    checkpoint_fractions:
+    - 0.25
+    - 0.5
+    - 0.75
+    - 1.0
+  checkpoint:
+    save_rng: true
+    save_data_cursor: true
+    save_optimizer: true
+    save_ema: true
+    save_cost_ledger: true
+    atomic_write: true
+    completed_marker: true
+  tracking:
+    jsonl: true
+    wandb: optional
+inference:
+  model_weights: ema
+  model_mode: eval
+  sampler: euler_ode
+  direction: noise_to_clean
+  time_grid: uniform
+  num_steps: 50
+  accumulator_dtype: float64
+  cfg_scale: 1.0
+  cfg_channels: all_prediction_channels
+  guidance_interval:
+  - 0.0
+  - 1.0
+  depth_evaluation: complete_rollout_per_budget
+  candidate_depths:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 6
+  - 8
+  reuse_prefix_as_other_budget: false
+  sample_seed_scheme: per_sample_id
+  image_quantization: locked_eval_profile
+metrics:
+  evaluator: adm_pinned
+  evaluator_revision: unresolved
+  reference_stats: unresolved
+  reference_stats_sha256: unresolved
+  smoke_samples: 64
+  exploratory_samples: 5000
+  confirmatory_samples: 50000
+  report:
+  - fid
+  - sfid
+  - precision
+  - recall
+  paired_probe_samples: 1024
+  eval_seed_ids:
+  - 101
+  - 202
+cost:
+  flop_per_mac: 2
+  include_cfg_branches: true
+  include_coda_prefix_reads: true
+  include_router: true
+  include_teacher: true
+  include_activation_recompute: true
+  distinguish_estimated_and_measured: true
+  report_wallclock: true

@@ -1,0 +1,233 @@
+schema_version: loopdit_experiment_registry_v1
+artifact_kind: implementation_spec
+base_config: base_setting.yaml
+execution_stage: functional_smoke_then_benchmark
+quality_claims_from_smoke: false
+records:
+- id: BASE-D12
+  purpose: compute_reference
+  physical_blocks: 12
+  expected_mean_executed_blocks: 12
+  overrides:
+    model:
+      topology:
+        kind: dense
+        depth: 12
+      residual:
+        scope: sublayer
+        rule: constant
+        alpha: 1.0
+    loop_train:
+      distribution: fixed
+      values:
+      - 1
+    inference:
+      candidate_depths:
+      - 1
+- id: BASE-D8
+  purpose: parameter_reference
+  physical_blocks: 8
+  expected_mean_executed_blocks: 8
+  overrides:
+    model:
+      topology:
+        kind: dense
+        depth: 8
+      residual:
+        scope: sublayer
+        rule: constant
+        alpha: 1.0
+    loop_train:
+      distribution: fixed
+      values:
+      - 1
+    inference:
+      candidate_depths:
+      - 1
+- id: LOOP-U2
+  purpose: shared_core_reference
+  physical_blocks: 8
+  expected_mean_executed_blocks: 12
+  overrides:
+    model:
+      topology:
+        kind: sandwich
+        prelude: 2
+        core: 4
+        coda: 2
+        share_core: true
+      residual:
+        scope: sublayer
+        rule: constant
+        alpha: 1.0
+    loop_train:
+      distribution: fixed
+      values:
+      - 2
+    inference:
+      candidate_depths:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 6
+      - 8
+- id: LOOP-S2
+  purpose: native_scaled_reference
+  inference_scale_policies:
+  - fixed_0p5
+  - inv_total_rounds
+  physical_blocks: 8
+  expected_mean_executed_blocks: 12
+  note: Training inv_R and fixed_0p5 are identical at fixed R2; do not train duplicates.
+  overrides:
+    model:
+      topology:
+        kind: sandwich
+        prelude: 2
+        core: 4
+        coda: 2
+        share_core: true
+      residual:
+        scope: sublayer
+        rule: constant
+        alpha: 0.5
+    loop_train:
+      distribution: fixed
+      values:
+      - 2
+    inference:
+      candidate_depths:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 6
+      - 8
+- id: LOOP-VR
+  purpose: training_support_by_parameterization
+  inference_scale_policies:
+  - inv_total_rounds
+  - fixed_0p5
+  physical_blocks: 8
+  expected_mean_executed_blocks: 12
+  overrides:
+    model:
+      topology:
+        kind: sandwich
+        prelude: 2
+        core: 4
+        coda: 2
+        share_core: true
+      residual:
+        scope: sublayer
+        rule: inv_total_rounds
+        alpha: null
+    loop_train:
+      distribution: uniform_discrete
+      values:
+      - 1
+      - 2
+      - 3
+    inference:
+      candidate_depths:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 6
+      - 8
+- id: LOOP-VH
+  purpose: training_support_by_parameterization
+  inference_scale_policies:
+  - fixed_0p5
+  - inv_total_rounds
+  physical_blocks: 8
+  expected_mean_executed_blocks: 12
+  overrides:
+    model:
+      topology:
+        kind: sandwich
+        prelude: 2
+        core: 4
+        coda: 2
+        share_core: true
+      residual:
+        scope: sublayer
+        rule: constant
+        alpha: 0.5
+    loop_train:
+      distribution: uniform_discrete
+      values:
+      - 1
+      - 2
+      - 3
+    inference:
+      candidate_depths:
+      - 1
+      - 2
+      - 3
+      - 4
+      - 6
+      - 8
+comparison_contracts:
+- id: native_compute
+  arms:
+  - BASE-D12
+  - LOOP-U2
+  - LOOP-S2
+  - LOOP-VR
+  - LOOP-VH
+  matched:
+  - data_protocol
+  - width
+  - prediction
+  - expected_executed_blocks
+  separately_report:
+  - total_parameters
+  - realized_training_flops
+  - seen_samples
+- id: native_parameters
+  arms:
+  - BASE-D8
+  - LOOP-U2
+  - LOOP-S2
+  matched:
+  - data_protocol
+  - width
+  - physical_blocks
+  separately_report:
+  - train_flops
+  - infer_flops
+  - wallclock
+- id: depth_distribution_and_scale
+  arms:
+  - LOOP-S2
+  - LOOP-VR
+  - LOOP-VH
+  matched:
+  - physical_blocks
+  - width
+  - core_width
+  - output_head
+  - data_protocol
+  train_budget: iso_flops_primary_iso_exposure_secondary
+compile_policy:
+  source: records.overrides_only
+  mapping_merge: recursive
+  list_merge: replace
+  atomic_replace_paths:
+  - model.topology
+  reject_unknown_keys: true
+  validate_derived_counts: true
+evaluation_policy_overrides:
+  fixed_0p5:
+    model:
+      residual:
+        rule: constant
+        alpha: 0.5
+  inv_total_rounds:
+    model:
+      residual:
+        rule: inv_total_rounds
+        alpha: null

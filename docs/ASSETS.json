@@ -1,0 +1,437 @@
+{
+  "schema_version": "loopdit_assets_v1",
+  "audit_timestamp_utc": "2026-12-03T02:22:41.658837+00:00",
+  "audit_mode": "cpu_disk_readonly",
+  "asset_root": "/data/dyh/loopdit",
+  "environment": {
+    "python": "3.11.18",
+    "platform": "Linux-5.15.0-124-generic-x86_64-with-glibc2.39",
+    "torch": "2.9.1+cu128",
+    "cuda_available_in_audit": false
+  },
+  "data_protocol": {
+    "dataset": "imagenet1k",
+    "resolution": 256,
+    "cache_kind": "sampled_latent",
+    "cache_encoding_detail": "sd_vae_ft_ema_posterior_mode_scaled_bf16",
+    "stored_shape": [
+      4,
+      32,
+      32
+    ],
+    "latent_shape": [
+      4,
+      32,
+      32
+    ],
+    "moments_layout": null,
+    "cache_is_scaled": true,
+    "latent_scale": 0.18215,
+    "crop_version": "adm_center_crop_arr_256",
+    "augmentation": "canonical",
+    "vae_repo": "stabilityai/sd-vae-ft-ema",
+    "vae_revision": "32db726da04f06c1",
+    "vae_local_path": "/data/dyh/loopdit/models/stabilityai--sd-vae-ft-ema",
+    "note": "Existing 5-shard train cache stores 4-channel posterior mode * 0.18215 in bfloat16 (keys: latents, class_idx). Do NOT feed to REPA 8-channel moments sampler and do NOT multiply by 0.18215 again."
+  },
+  "splits": {
+    "train": {
+      "num_shards": 5,
+      "num_samples": 1281167,
+      "shards": [
+        {
+          "shard_index": 0,
+          "path": "/data/dyh/loopdit/datasets/imagenet1k_train/latents/train_shard_0_bf16.safetensors",
+          "size_bytes": 2101118976,
+          "num_samples": 256234,
+          "global_offset": 0,
+          "sample_id_prefix": "imagenet-train-shard0",
+          "sidecar": {
+            "shard_id": 0,
+            "num_images": 256234,
+            "unique_classes": 1000,
+            "class_min": 0,
+            "class_max": 999,
+            "skipped": 0,
+            "dtype": "bfloat16",
+            "size_mb": 2003.78,
+            "elapsed_sec": 3460.68
+          },
+          "safetensors": {
+            "keys": [
+              "class_idx",
+              "latents"
+            ],
+            "metadata": {},
+            "tensors": {
+              "class_idx": {
+                "shape": [
+                  256234
+                ],
+                "dtype": "torch.int64",
+                "sample_min": 6,
+                "sample_max": 983
+              },
+              "latents": {
+                "shape": [
+                  256234,
+                  4,
+                  32,
+                  32
+                ],
+                "dtype": "torch.bfloat16",
+                "all_finite_sample": true,
+                "sample_mean": 0.051263563334941864,
+                "sample_std": 0.8192201852798462,
+                "sample_min": -7.46875,
+                "sample_max": 7.78125
+              }
+            }
+          }
+        },
+        {
+          "shard_index": 1,
+          "path": "/data/dyh/loopdit/datasets/imagenet1k_train/latents/train_shard_1_bf16.safetensors",
+          "size_bytes": 2101118976,
+          "num_samples": 256234,
+          "global_offset": 256234,
+          "sample_id_prefix": "imagenet-train-shard1",
+          "sidecar": {
+            "shard_id": 1,
+            "num_images": 256234,
+            "unique_classes": 1000,
+            "class_min": 0,
+            "class_max": 999,
+            "skipped": 0,
+            "dtype": "bfloat16",
+            "size_mb": 2003.78,
+            "elapsed_sec": 3470.19
+          },
+          "safetensors": {
+            "keys": [
+              "class_idx",
+              "latents"
+            ],
+            "metadata": {},
+            "tensors": {
+              "class_idx": {
+                "shape": [
+                  256234
+                ],
+                "dtype": "torch.int64",
+                "sample_min": 0,
+                "sample_max": 997
+              },
+              "latents": {
+                "shape": [
+                  256234,
+                  4,
+                  32,
+                  32
+                ],
+                "dtype": "torch.bfloat16",
+                "all_finite_sample": true,
+                "sample_mean": 0.03972486034035683,
+                "sample_std": 0.7937886714935303,
+                "sample_min": -7.28125,
+                "sample_max": 7.34375
+              }
+            }
+          }
+        },
+        {
+          "shard_index": 2,
+          "path": "/data/dyh/loopdit/datasets/imagenet1k_train/latents/train_shard_2_bf16.safetensors",
+          "size_bytes": 2101118976,
+          "num_samples": 256234,
+          "global_offset": 512468,
+          "sample_id_prefix": "imagenet-train-shard2",
+          "sidecar": {
+            "shard_id": 2,
+            "num_images": 256234,
+            "unique_classes": 1000,
+            "class_min": 0,
+            "class_max": 999,
+            "skipped": 0,
+            "dtype": "bfloat16",
+            "size_mb": 2003.78,
+            "elapsed_sec": 6209.35
+          },
+          "safetensors": {
+            "keys": [
+              "class_idx",
+              "latents"
+            ],
+            "metadata": {},
+            "tensors": {
+              "class_idx": {
+                "shape": [
+                  256234
+                ],
+                "dtype": "torch.int64",
+                "sample_min": 12,
+                "sample_max": 992
+              },
+              "latents": {
+                "shape": [
+                  256234,
+                  4,
+                  32,
+                  32
+                ],
+                "dtype": "torch.bfloat16",
+                "all_finite_sample": true,
+                "sample_mean": 0.06735804677009583,
+                "sample_std": 0.8445027470588684,
+                "sample_min": -7.59375,
+                "sample_max": 7.5
+              }
+            }
+          }
+        },
+        {
+          "shard_index": 3,
+          "path": "/data/dyh/loopdit/datasets/imagenet1k_train/latents/train_shard_3_bf16.safetensors",
+          "size_bytes": 2101118976,
+          "num_samples": 256234,
+          "global_offset": 768702,
+          "sample_id_prefix": "imagenet-train-shard3",
+          "sidecar": {
+            "shard_id": 3,
+            "num_images": 256234,
+            "unique_classes": 1000,
+            "class_min": 0,
+            "class_max": 999,
+            "skipped": 0,
+            "dtype": "bfloat16",
+            "size_mb": 2003.78,
+            "elapsed_sec": 6227.04
+          },
+          "safetensors": {
+            "keys": [
+              "class_idx",
+              "latents"
+            ],
+            "metadata": {},
+            "tensors": {
+              "class_idx": {
+                "shape": [
+                  256234
+                ],
+                "dtype": "torch.int64",
+                "sample_min": 2,
+                "sample_max": 998
+              },
+              "latents": {
+                "shape": [
+                  256234,
+                  4,
+                  32,
+                  32
+                ],
+                "dtype": "torch.bfloat16",
+                "all_finite_sample": true,
+                "sample_mean": 0.05721762776374817,
+                "sample_std": 0.8618246912956238,
+                "sample_min": -8.0,
+                "sample_max": 8.5
+              }
+            }
+          }
+        },
+        {
+          "shard_index": 4,
+          "path": "/data/dyh/loopdit/datasets/imagenet1k_train/latents/train_shard_4_bf16.safetensors",
+          "size_bytes": 2101094376,
+          "num_samples": 256231,
+          "global_offset": 1024936,
+          "sample_id_prefix": "imagenet-train-shard4",
+          "sidecar": {
+            "shard_id": 4,
+            "num_images": 256231,
+            "unique_classes": 1000,
+            "class_min": 0,
+            "class_max": 999,
+            "skipped": 0,
+            "dtype": "bfloat16",
+            "size_mb": 2003.76,
+            "elapsed_sec": 6218.68
+          },
+          "safetensors": {
+            "keys": [
+              "class_idx",
+              "latents"
+            ],
+            "metadata": {},
+            "tensors": {
+              "class_idx": {
+                "shape": [
+                  256231
+                ],
+                "dtype": "torch.int64",
+                "sample_min": 19,
+                "sample_max": 997
+              },
+              "latents": {
+                "shape": [
+                  256231,
+                  4,
+                  32,
+                  32
+                ],
+                "dtype": "torch.bfloat16",
+                "all_finite_sample": true,
+                "sample_mean": 0.07651340216398239,
+                "sample_std": 0.8073385953903198,
+                "sample_min": -7.5625,
+                "sample_max": 6.75
+              }
+            }
+          }
+        }
+      ]
+    },
+    "val": {
+      "dir": "/data/dyh/loopdit/datasets/imagenet1k_val/v1_seed42_n1024",
+      "manifest_path": "/data/dyh/loopdit/datasets/imagenet1k_val/v1_seed42_n1024/meta/manifest.jsonl",
+      "num_manifest_rows": 1024,
+      "unique_val_row_ids": 1024,
+      "latent_file": "/data/dyh/loopdit/datasets/imagenet1k_val/v1_seed42_n1024/latents/sd_vae_ft_ema_mode.safetensors",
+      "latent_info": {
+        "keys": [
+          "class_idx",
+          "latents",
+          "sample_idx"
+        ],
+        "metadata": {},
+        "tensors": {
+          "class_idx": {
+            "shape": [
+              1024
+            ],
+            "dtype": "torch.int64",
+            "sample_min": 0,
+            "sample_max": 999
+          },
+          "latents": {
+            "shape": [
+              1024,
+              4,
+              32,
+              32
+            ],
+            "dtype": "torch.float32",
+            "all_finite_sample": true,
+            "sample_mean": 0.04450877383351326,
+            "sample_std": 0.8447158932685852,
+            "sample_min": -6.76038932800293,
+            "sample_max": 6.104389190673828
+          },
+          "sample_idx": {
+            "shape": [
+              1024
+            ],
+            "dtype": "torch.int64",
+            "sample_min": 0,
+            "sample_max": 63
+          }
+        }
+      }
+    },
+    "cal": {
+      "dir": "/data/dyh/loopdit/datasets/imagenet1k_cal_disjoint/v1_seed100_n2048",
+      "manifest_path": "/data/dyh/loopdit/datasets/imagenet1k_cal_disjoint/v1_seed100_n2048/meta/manifest.jsonl",
+      "num_manifest_rows": 2048,
+      "unique_val_row_ids": 2048,
+      "latent_file": "/data/dyh/loopdit/datasets/imagenet1k_cal_disjoint/v1_seed100_n2048/latents/sd_vae_ft_ema_mode.safetensors",
+      "latent_info": {
+        "keys": [
+          "class_idx",
+          "latents",
+          "sample_idx"
+        ],
+        "metadata": {},
+        "tensors": {
+          "class_idx": {
+            "shape": [
+              2048
+            ],
+            "dtype": "torch.int64",
+            "sample_min": 3,
+            "sample_max": 960
+          },
+          "latents": {
+            "shape": [
+              2048,
+              4,
+              32,
+              32
+            ],
+            "dtype": "torch.float32",
+            "all_finite_sample": true,
+            "sample_mean": 0.03033429943025112,
+            "sample_std": 0.8318129777908325,
+            "sample_min": -7.490390300750732,
+            "sample_max": 5.508108139038086
+          },
+          "sample_idx": {
+            "shape": [
+              2048
+            ],
+            "dtype": "torch.int64",
+            "sample_min": 0,
+            "sample_max": 63
+          }
+        }
+      }
+    },
+    "val_cal_overlap_count": 0,
+    "val_cal_disjoint": true
+  },
+  "vae": {
+    "local_path": "/data/dyh/loopdit/models/stabilityai--sd-vae-ft-ema",
+    "exists": true,
+    "repo_id": "stabilityai/sd-vae-ft-ema",
+    "config": {
+      "_class_name": "AutoencoderKL",
+      "_diffusers_version": "0.4.2",
+      "act_fn": "silu",
+      "block_out_channels": [
+        128,
+        256,
+        512,
+        512
+      ],
+      "down_block_types": [
+        "DownEncoderBlock2D",
+        "DownEncoderBlock2D",
+        "DownEncoderBlock2D",
+        "DownEncoderBlock2D"
+      ],
+      "in_channels": 3,
+      "latent_channels": 4,
+      "layers_per_block": 2,
+      "norm_num_groups": 32,
+      "out_channels": 3,
+      "sample_size": 256,
+      "up_block_types": [
+        "UpDecoderBlock2D",
+        "UpDecoderBlock2D",
+        "UpDecoderBlock2D",
+        "UpDecoderBlock2D"
+      ]
+    },
+    "weights_size_bytes": 334643276,
+    "weights_sha256": "32db726da04f06c1b6b14c0043ce115cc87a501482945c5add89a40d838fcb46"
+  },
+  "legacy_models": {
+    "dylomo_imagenet256_dir": "/data/dyh/loopdit/models/OneCreamBox--DyLoMo-DiT-ImageNet256",
+    "files": [
+      "README.md"
+    ]
+  },
+  "unresolved_items": [
+    "ADM reference stats npz path and sha256 (required before FID-5K/50K)",
+    "ADM evaluator pinned revision/path"
+  ]
+}

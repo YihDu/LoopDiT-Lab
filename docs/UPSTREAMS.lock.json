@@ -1,0 +1,84 @@
+{
+  "audit_date_cst": "2026-12-03",
+  "scope": "static_source_audit_not_cluster_training_validation",
+  "repositories": [
+    {
+      "name": "REPA",
+      "url": "https://github.com/sihyun-yu/REPA.git",
+      "commit": "67f714503e3892f993844aab088ffc5791c92613",
+      "role": "primary_fork",
+      "verification": "local_clone_git_rev_parse_and_static_code_read"
+    },
+    {
+      "name": "SiT",
+      "url": "https://github.com/willisma/SiT.git",
+      "commit": "cbde832a40b153ccc79603412409da9c9b0c568c",
+      "role": "read_only_reference",
+      "verification": "local_clone_git_rev_parse_and_static_code_read"
+    },
+    {
+      "name": "LightningDiT",
+      "url": "https://github.com/hustvl/LightningDiT.git",
+      "commit": "f315f25b6aaad600b4d8e50a8167ce06f2e957f3",
+      "role": "later_transfer",
+      "verification": "local_clone_git_rev_parse_and_static_code_read"
+    },
+    {
+      "name": "REG",
+      "url": "https://github.com/Martinser/REG.git",
+      "commit": "dc3b6bbbcbdb109e7af7090907f83ef93a462158",
+      "role": "semantic_state_reference",
+      "verification": "local_clone_git_rev_parse_and_static_code_read"
+    },
+    {
+      "name": "REPA-E",
+      "url": "https://github.com/End2End-Diffusion/REPA-E.git",
+      "commit": "2ad4e9f69234c109497fb41d3e5e555de7b4b0de",
+      "role": "out_of_initial_scope",
+      "verification": "local_clone_git_rev_parse_and_static_code_read"
+    },
+    {
+      "name": "iREPA",
+      "url": "https://github.com/End2End-Diffusion/iREPA.git",
+      "commit": "99ad4ac234efe8de52ce157120f72856e836d09f",
+      "role": "optional_alignment_reference",
+      "verification": "local_clone_git_rev_parse_and_static_code_read"
+    },
+    {
+      "name": "DyLoMo-DiT",
+      "url": "https://github.com/OneBoxCream/DyLoMo-DiT.git",
+      "commit": "4cecebb9e147a08139247a359461988c448e63ee",
+      "role": "legacy_ddpm_adapter",
+      "verification": "github_branch_api_and_pinned_source_read",
+      "training_release": "no_imagenet_trainer_confirmed"
+    },
+    {
+      "name": "Looped-DiT",
+      "url": "https://github.com/OpenSenseNova/Looped-DiT.git",
+      "commit": "18ad35c0e35857fd3de8ba2fa8be8e0ac27eb341",
+      "role": "t2i_transfer_and_ds_xsa_reference",
+      "verification": "github_branch_api_and_pinned_source_read"
+    },
+    {
+      "name": "Dooop",
+      "url": "https://github.com/WinterCCC/Distill-to-Loop.git",
+      "commit": "24003a6acb248552a59e8eb929fa6670594fb843",
+      "role": "depth_readout_distillation_reference",
+      "verification": "github_branch_api_and_pinned_source_read"
+    }
+  ],
+  "paper_only_unverified_official_training_release": [
+    {
+      "name": "LiFT",
+      "paper": "https://arxiv.org/html/2610.05538v1"
+    },
+    {
+      "name": "LoopREG",
+      "paper": "https://arxiv.org/html/2610.17877v1"
+    },
+    {
+      "name": "ELT",
+      "paper": "https://arxiv.org/abs/2604.09168"
+    }
+  ]
+}
