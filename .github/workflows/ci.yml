@@ -1,0 +1,44 @@
+name: CPU Equivalence, Guard & Site Export CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  cpu-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install pyyaml scipy numpy safetensors pytest
+
+      - name: Run CPU equivalence, gradient, resume & governance suite
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          PYTHONPATH: "."
+        run: pytest -q tests/
+
+      - name: Verify config compilation, lineage & dashboard export
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          PYTHONPATH: "."
+        run: |
+          python scripts/compile_experiments.py
+          python scripts/lineage.py
+          python scripts/export_site_data.py
+
+      - name: Check protected paths on Pull Requests
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch origin ${{ github.base_ref }} --depth=1
+          python scripts/guard.py --base origin/${{ github.base_ref }}

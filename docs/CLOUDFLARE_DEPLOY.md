@@ -1,35 +1,32 @@
-# Private Dashboard Deployment (Cloudflare Pages + Cloudflare Access)
+# Private Dashboard Preview & Deployment
 
 The `docs/site/` telemetry dashboard is a zero-build static bundle (`index.html`, `styles.css`, `app.js`, `data/dashboard.json`).
 
-## 1. Refresh Dashboard Data Locally
-
-After new experiments or evaluations land, regenerate `docs/site/data/dashboard.json`:
+## 1. Refresh Dashboard Data
 
 ```bash
-# Public/repo-only data
+# Repo-only data
 PYTHONPATH=. python scripts/export_site_data.py
 
-# Or overlay private local cluster results (never committed to git if kept outside repo)
+# Or overlay local cluster results without committing them to git
 PYTHONPATH=. python scripts/export_site_data.py \
   --results-dir /data/dyh/loopdit/principles \
   --output docs/site/data/dashboard.json
 ```
 
-## 2. Deploy to Cloudflare Pages
+## 2. Option A: Instant Password-Protected Preview (`trycloudflare.com`, No Login Required)
 
-### Option A: Direct CLI Deploy (Recommended for Private Overlays)
+No Cloudflare account login is needed. `scripts/serve_site.py` protects both HTML and `data/dashboard.json` with HTTP Basic Auth and optionally opens a `trycloudflare.com` HTTPS tunnel:
+
 ```bash
-npx wrangler pages deploy docs/site --project-name loopdit-lab
+# Local only
+python scripts/serve_site.py --port 8080
+
+# Instant public HTTPS URL + single password (uses cloudflared Quick Tunnel)
+python scripts/serve_site.py --port 8080 --password "your-passphrase" --tunnel
 ```
 
-### Option B: Git Integration
-1. In Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → connect `LoopDiT-Lab`.
-2. Set **Build command**: *(leave empty)*, **Build output directory**: `docs/site`.
+## 3. Option B: Persistent Cloudflare Pages + Access
 
-## 3. Lock Down with Cloudflare Zero Trust Access (Free)
-
-1. Open **Cloudflare Zero Trust** → **Access** → **Applications** → **Add an application** → **Self-hosted**.
-2. Set **Application domain** to your Pages URL (e.g., `loopdit-lab.pages.dev` or a custom subdomain).
-3. Add an **Allow** policy restricting access to your email(s) (One-time PIN or GitHub OAuth).
-4. Unauthenticated visitors cannot load the HTML or `data/dashboard.json`.
+1. Deploy `docs/site/` via CLI (`npx wrangler pages deploy docs/site --project-name loopdit-lab`) or Git integration (Build command: empty, Output directory: `docs/site`).
+2. Optionally lock the `.pages.dev` domain under **Cloudflare Zero Trust → Access** (set Session Duration to 1 month or WARP/IP Bypass).
