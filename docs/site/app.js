@@ -2,6 +2,111 @@
 (function () {
   "use strict";
 
+  const RESEARCH_PILLARS = [
+    {
+      id: "1",
+      title: "一、参照系与循环结构设计",
+      desc: "先确立双社区公平标尺，再回答网络哪里该循环、反复迭代时如何保持稳定。",
+      qids: ["Q0", "Q1", "Q2"],
+    },
+    {
+      id: "2",
+      title: "二、训练信号与扩散双环协同",
+      desc: "解决如何训出真正的逐轮正向细化，以及推理算力在步内 K 与跨步 NFE 间如何分配。",
+      qids: ["Q3", "Q4"],
+    },
+    {
+      id: "3",
+      title: "三、容量补齐与多模态迁移",
+      desc: "检验参数复用叠加稀疏专家（MoE）的真实增益，并将规律外推至图文双塔 MoT。",
+      qids: ["Q5"],
+    },
+  ];
+
+  const Q_SHORT_BRIEF = {
+    Q0: "等算力、等参数、等深窄宽与现代主干四重锚点",
+    Q1: "三明治切分比例与逐轮独立参数粒度",
+    Q2: "残差步长作用域、自适应阻尼与锚点重注",
+    Q3: "训练深度分布、中间监督信号与截断反传",
+    Q4: "内循环 K 与外去噪步 NFE 的最优算力配比",
+    Q5: "Loop × 稀疏 MoE 协同与双塔 MoT 迁移",
+  };
+
+  const SUB_QUESTIONS = {
+    Q0: [
+      {
+        title: "0.1 同宽基础对照：等算力与等参数标尺",
+        desc: "回答循环模型是否优于同等训练算力的 12 层 Dense，以及比等参数 8 层 Dense 多赚了多少。",
+        arms: ["BASE-D12", "BASE-D8"],
+      },
+      {
+        title: "0.2 去混淆锚点：深宽比控制与现代稳定主干",
+        desc: "排除单纯变深（瘦高 12L×320d）或旧主干深层不稳定带来的误判。",
+        arms: ["BASE-TALL-D12", "MODERN-D12"],
+      },
+    ],
+    Q1: [
+      {
+        title: "1.1 纵向三明治切分：需要多少非共享前后置缓冲？",
+        desc: "对比无缓冲纯循环、薄边界宽核心与均衡 2/4/2 三明治结构。",
+        arms: ["Q1-PURE-080", "Q1-SAND-161", "LOOP-S2"],
+      },
+      {
+        title: "1.2 横向共享粒度：哪些轻量参数应该按轮次特化？",
+        desc: "依次放开逐轮归一化、逐轮 adaLN 调制与连续正弦轮次条件编码。",
+        arms: ["Q1-VISIT-NORM", "Q1-VISIT-ADALN", "Q1-ROUND-COND"],
+      },
+    ],
+    Q2: [
+      {
+        title: "2.1 残差步长与不动点阻尼：如何防止深层过冲？",
+        desc: "对比无缩放朴素循环、整块 ODE 步长（Dooop）与自适应残差阻尼门控。",
+        arms: ["LOOP-U2", "Q2-WHOLE-CORE", "Q2-ADAPT-GATE"],
+      },
+      {
+        title: "2.2 防空间遗忘与主干稳定性：重注与现代组件的影响",
+        desc: "检验每轮重注 Prelude 锚点特征以及切换至 RoPE + RMSNorm + SwiGLU + QK-Norm 的增益。",
+        arms: ["Q2-REINJ-ADD", "Q2-MODERN-LOOP"],
+      },
+    ],
+    Q3: [
+      {
+        title: "3.1 训练深度分布：定视界 1/R 与固定步长解耦",
+        desc: "对比将步长绑定总轮数（1/R）与解耦固定步长（α=0.5）在随机深度下的外推行为。",
+        arms: ["LOOP-VR", "LOOP-VH"],
+      },
+      {
+        title: "3.2 中间轮监督信号：终点直连 vs 连续轨迹 vs 自蒸馏",
+        desc: "正面检验社区争议最大的三类中间监督究竟是助力外推还是抑制深层细化。",
+        arms: ["Q3-DEEP-SUP", "Q3-TRAJ-SUP", "Q3-SELF-DISTILL"],
+      },
+      {
+        title: "3.3 深展开训练效率：截断反传（Truncated BPTT）",
+        desc: "检验前向展开更深（R∈{2,4,6}）而反向仅传最后 2 轮的显存与收敛性价比。",
+        arms: ["Q3-TBPTT-G2"],
+      },
+    ],
+    Q4: [
+      {
+        title: "4.1 等单图预算帕累托：增加步内 K 还是增加外层 NFE？",
+        desc: "固定单图推理 FLOPs，联合扫描 (K, NFE) 与 Loop Guidance 的真实 FID-50K 收益。",
+        arms: ["Q4-K-VS-NFE"],
+      },
+      {
+        title: "4.2 跨噪声阶段动态分配 K(t)",
+        desc: "按高/中/低噪声区间测绘循环的边际价值，验证中噪段加深分配是否最优。",
+        arms: ["Q4-NOISE-STAGE"],
+      },
+    ],
+    Q5: [
+      {
+        title: "5.1 稀疏容量协同与多模态双塔迁移",
+        desc: "在对齐非嵌入参数与训练算力前提下，验证 Loop × Dropless MoE 与图文双塔 Looped MoT。",
+        arms: ["Q5-LOOP-MOE", "Q5-LOOP-MOT"],
+      },
+    ],
+  };
+
   const TIER_META = {
     anchor: { label: "公平基准", cls: "badge-cobalt" },
     runnable: { label: "核心控制实验", cls: "badge-cyan" },
@@ -641,66 +746,67 @@
     bindHotspotInteractions();
   }
 
-  /* ---------------- View 01: Top-Down Mindmap ---------------- */
+  /* ---------------- View 01: Top-Down 3-Pillar Mindmap ---------------- */
   function renderMindmap() {
-    const questions = state.data?.atlas?.questions || [];
     const container = document.getElementById("mindmap-container");
     if (!container) return;
 
     container.innerHTML = `
-      <div class="tree-origin">
-        <div class="origin-box">
-          <h3>在 DiT 中引入循环算子</h3>
-          <p>参数空间解耦于计算深度：同一组核心权重在单个去噪步内反复作用于隐状态。</p>
-          <div class="origin-eq">h_k = h_{k-1} + α_k · g(h_{k-1}) · F_θ(h_{k-1}, t, y)</div>
-        </div>
-      </div>
-      <div class="tree-connector" aria-hidden="true"></div>
-      <div class="tree-branches">
-        ${questions
-          .map((q) => {
-            const armsHtml = (q.arm_ids || [])
-              .map((aid) => `<span class="inline-code">${escapeHtml(aid)}</span>`)
-              .join("");
-            return `
-            <div class="branch-row" role="button" tabindex="0" data-open-q="${escapeHtml(q.id)}">
-              <div class="branch-id">${escapeHtml(q.code)}</div>
-              <div class="branch-body">
-                <h4>${escapeHtml(q.title)}</h4>
-                <p>${escapeHtml(q.core_tension)}</p>
-                <div class="branch-arms-inline">${armsHtml}</div>
+      <div class="pillar-grid">
+        ${RESEARCH_PILLARS.map((pillar) => {
+          const itemsHtml = pillar.qids
+            .map((qid) => {
+              const q = state.questionsById[qid];
+              if (!q) return "";
+              const count = (q.arm_ids || []).length;
+              return `
+                <button class="pillar-q-item" type="button" data-open-q="${escapeHtml(qid)}">
+                  <span class="pillar-q-main">
+                    <span class="pillar-q-title"><code>${escapeHtml(qid)}</code>${escapeHtml(q.title)}</span>
+                    <span class="pillar-q-brief">${escapeHtml(Q_SHORT_BRIEF[qid] || "")}</span>
+                  </span>
+                  <span class="pillar-q-meta">${count} 组</span>
+                </button>`;
+            })
+            .join("");
+
+          return `
+            <div class="pillar-col" data-pillar="${pillar.id}">
+              <div class="pillar-head">
+                <h3>${escapeHtml(pillar.title)}</h3>
+                <p>${escapeHtml(pillar.desc)}</p>
               </div>
-              <div class="branch-count">${(q.arm_ids || []).length} 组实验</div>
+              <div class="pillar-q-list">${itemsHtml}</div>
             </div>`;
-          })
-          .join("")}
+        }).join("")}
       </div>`;
 
-    container.querySelectorAll("[data-open-q]").forEach((row) => {
-      const qid = row.getAttribute("data-open-q");
-      row.addEventListener("click", () => openQuestion(qid));
-      row.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openQuestion(qid);
-        }
-      });
+    container.querySelectorAll("[data-open-q]").forEach((btn) => {
+      btn.addEventListener("click", () => openQuestion(btn.getAttribute("data-open-q")));
     });
   }
 
-  /* ---------------- View 02: Question Deep-Dive Pages ---------------- */
+  /* ---------------- View 02: Progressive Question Explorer ---------------- */
   function renderQuestionTabs() {
-    const questions = state.data?.atlas?.questions || [];
     const strip = document.getElementById("q-tabs");
     if (!strip) return;
-    strip.innerHTML = questions
-      .map(
-        (q) => `
-        <button class="q-switch-btn ${q.id === state.activeQuestion ? "is-active" : ""}" type="button" data-q-tab="${escapeHtml(q.id)}">
-          <code>${escapeHtml(q.id)}</code>${escapeHtml(q.title)}
-        </button>`
-      )
-      .join("");
+
+    strip.innerHTML = RESEARCH_PILLARS.map(
+      (pillar) => `
+      <div class="q-pillar-row">
+        <span class="q-pillar-label">${escapeHtml(pillar.title.replace(/^[一二三]、/, ""))}</span>
+        ${pillar.qids
+          .map((qid) => {
+            const q = state.questionsById[qid];
+            if (!q) return "";
+            return `
+              <button class="q-switch-btn ${qid === state.activeQuestion ? "is-active" : ""}" type="button" data-q-tab="${escapeHtml(qid)}">
+                <code>${escapeHtml(qid)}</code>${escapeHtml(q.title)}
+              </button>`;
+          })
+          .join("")}
+      </div>`
+    ).join("");
 
     strip.querySelectorAll("[data-q-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -721,7 +827,7 @@
       return `<span class="inline-code">复用 ${escapeHtml(arm.parent)} 权重，纯推理评测协议</span>`;
     }
     return keys
-      .slice(0, 5)
+      .slice(0, 6)
       .map((k) => {
         const shortKey = k.replace(/^model\./, "").replace(/^objective\./, "");
         return `<span class="inline-code">${escapeHtml(shortKey)} = ${escapeHtml(JSON.stringify(diff[k].candidate))}</span>`;
@@ -752,89 +858,116 @@
       )
       .join("");
 
-    const armsHtml = (q.arm_ids || [])
-      .map((aid) => {
-        const arm = state.armsById[aid];
-        if (!arm) return "";
-        const tier = TIER_META[arm.tier] || TIER_META.runnable;
-        const prof = arm.profile || {};
-        const refTarget = defaultRefForArm(arm);
-        return `
-        <article class="arm-entry">
-          <div>
-            <div class="arm-entry-top">
-              <span class="arm-code">${escapeHtml(arm.id)}</span>
-              <span class="badge ${tier.cls}">${tier.label}</span>
-              ${arm.parent ? `<span class="mono-note">对照父节点：${escapeHtml(arm.parent)}</span>` : ""}
-            </div>
-            <h4>${escapeHtml(arm.title)}</h4>
-            <p class="arm-hyp">${escapeHtml(arm.hypothesis)}</p>
-            <div class="delta-list">${formatDeltaBadges(arm)}</div>
-          </div>
+    const groups = SUB_QUESTIONS[q.id] || [
+      { title: "本组控制变量实验", desc: "", arms: q.arm_ids || [] },
+    ];
 
-          <div class="arm-metrics-box">
-            <div class="arm-metrics-grid">
-              <div class="metric-kv">
-                <span>非嵌入骨干参数</span>
-                <strong>${fmtM(prof.unique_non_embedding_params)}</strong>
+    const groupsHtml = groups
+      .map((grp) => {
+        const rowsHtml = grp.arms
+          .map((aid) => {
+            const arm = state.armsById[aid];
+            if (!arm) return "";
+            const tier = TIER_META[arm.tier] || TIER_META.runnable;
+            const prof = arm.profile || {};
+            const refTarget = defaultRefForArm(arm);
+            const depths = (arm.summary?.candidate_depths || []).join(", ");
+            return `
+            <details class="exp-item">
+              <summary>
+                <span class="arm-code">${escapeHtml(arm.id)}</span>
+                <span class="exp-sum-title">${escapeHtml(arm.title)}</span>
+                <span class="exp-sum-nums">${fmtM(prof.unique_non_embedding_params)} · ${fmtFlops(prof.train_flops_per_update)}</span>
+                <span class="exp-sum-status">查看设定 ▾</span>
+              </summary>
+              <div class="exp-drawer">
+                <div class="exp-drawer-block">
+                  <h4>实验假说</h4>
+                  <p>${escapeHtml(arm.hypothesis)}</p>
+                  <h4>核心变量设定（对照 ${escapeHtml(arm.parent || "独立基线")}）</h4>
+                  <div class="delta-list" style="margin-bottom:12px">${formatDeltaBadges(arm)}</div>
+                  <h4>实验结果记录</h4>
+                  <div class="result-slot">
+                    待上卡实测 · 完成后自动按测试深度 K ∈ {${escapeHtml(depths)}} 汇总 FID-50K、x₀-MSE 与吞吐曲线。
+                  </div>
+                </div>
+                <div class="arm-metrics-box">
+                  <div class="arm-metrics-grid">
+                    <div class="metric-kv">
+                      <span>定位层级</span>
+                      <strong><span class="badge ${tier.cls}">${tier.label}</span></strong>
+                    </div>
+                    <div class="metric-kv">
+                      <span>物理层 / 执行层</span>
+                      <strong>${arm.physical_blocks} / ${arm.expected_mean_executed_blocks}</strong>
+                    </div>
+                    <div class="metric-kv">
+                      <span>非嵌入骨干参数</span>
+                      <strong>${fmtM(prof.unique_non_embedding_params)}</strong>
+                    </div>
+                    <div class="metric-kv">
+                      <span>模型总参数</span>
+                      <strong>${fmtM(prof.unique_params)}</strong>
+                    </div>
+                    <div class="metric-kv">
+                      <span>单步训练算力</span>
+                      <strong>${fmtFlops(prof.train_flops_per_update)}</strong>
+                    </div>
+                    <div class="metric-kv">
+                      <span>ODE-50 推理算力</span>
+                      <strong>${fmtFlops(prof.gen_flops_per_sample)}</strong>
+                    </div>
+                  </div>
+                  <button class="tool-btn" type="button" data-compare-ref="${escapeHtml(refTarget)}" data-compare-cand="${escapeHtml(arm.id)}">
+                    与 ${escapeHtml(refTarget)} 核验预算对齐
+                  </button>
+                </div>
               </div>
-              <div class="metric-kv">
-                <span>模型总参数</span>
-                <strong>${fmtM(prof.unique_params)}</strong>
-              </div>
-              <div class="metric-kv">
-                <span>物理层 / 期望执行层</span>
-                <strong>${arm.physical_blocks} / ${arm.expected_mean_executed_blocks}</strong>
-              </div>
-              <div class="metric-kv">
-                <span>单步期望训练算力</span>
-                <strong>${fmtFlops(prof.train_flops_per_update)}</strong>
-              </div>
-            </div>
-            <button class="tool-btn" type="button" data-compare-ref="${escapeHtml(refTarget)}" data-compare-cand="${escapeHtml(arm.id)}">
-              与 ${escapeHtml(refTarget)} 核验预算对齐
-            </button>
+            </details>`;
+          })
+          .join("");
+
+        return `
+        <section class="subq-group">
+          <div class="subq-head">
+            <h2>${escapeHtml(grp.title)}</h2>
+            <span class="mono-note">${grp.arms.length} 组实验</span>
           </div>
-        </article>`;
+          ${grp.desc ? `<p class="subq-desc">${escapeHtml(grp.desc)}</p>` : ""}
+          <div class="exp-accordion">${rowsHtml}</div>
+        </section>`;
       })
       .join("");
 
     stage.innerHTML = `
       <header class="q-header-block">
-        <h1>${escapeHtml(q.code)}：${escapeHtml(q.title)}</h1>
-        <p class="q-subtitle">${escapeHtml(q.subtitle)}</p>
-        <div class="q-framing-grid">
-          <div class="framing-col">
-            <h3>核心科学矛盾</h3>
-            <p>${escapeHtml(q.core_tension)}</p>
+        <h1>${escapeHtml(q.id)}：${escapeHtml(q.title)}</h1>
+        <p class="q-tension-lead">${escapeHtml(q.core_tension)}</p>
+
+        <details class="q-fold-box">
+          <summary>
+            <span>展开统一实验设定与相关文献对照（${(q.references || []).length} 篇代表工作）</span>
+            <span class="mono-note">默认折叠</span>
+          </summary>
+          <div class="q-fold-body">
+            <p class="q-setting-note"><strong>控制变量设定：</strong>${escapeHtml(q.setting_summary)}</p>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>代表工作</th>
+                    <th>发表出处</th>
+                    <th>核心立场与待检验点</th>
+                  </tr>
+                </thead>
+                <tbody>${refsRows}</tbody>
+              </table>
+            </div>
           </div>
-          <div class="framing-col">
-            <h3>统一控制变量与评测准则</h3>
-            <p>${escapeHtml(q.setting_summary)}</p>
-          </div>
-        </div>
+        </details>
       </header>
 
-      <section>
-        <h2 class="q-subhead">相关代表工作与社区未收敛观点</h2>
-        <div class="lit-table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>代表性工作</th>
-                <th>发表与时间</th>
-                <th>核心技术立场与待检验问题</th>
-              </tr>
-            </thead>
-            <tbody>${refsRows}</tbody>
-          </table>
-        </div>
-      </section>
-
-      <section>
-        <h2 class="q-subhead">本问题下的控制变量实验（共 ${(q.arm_ids || []).length} 组）</h2>
-        <div class="arm-stack">${armsHtml}</div>
-      </section>`;
+      ${groupsHtml}`;
 
     stage.querySelectorAll("[data-compare-cand]").forEach((btn) => {
       btn.addEventListener("click", () => {
