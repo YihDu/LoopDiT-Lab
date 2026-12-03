@@ -1,6 +1,6 @@
 {
   "schema_version": "loopdit_assets_v1",
-  "audit_timestamp_utc": "2026-12-03T02:22:41.658837+00:00",
+  "audit_timestamp_utc": "2026-12-03T03:13:57.597565+00:00",
   "audit_mode": "cpu_disk_readonly",
   "asset_root": "/data/dyh/loopdit",
   "environment": {
@@ -424,6 +424,22 @@
     "weights_size_bytes": 334643276,
     "weights_sha256": "32db726da04f06c1b6b14c0043ce115cc87a501482945c5add89a40d838fcb46"
   },
+  "adm_evaluation": {
+    "reference_stats": {
+      "local_path": "/data/dyh/loopdit/eval/VIRTUAL_imagenet256_labeled.npz",
+      "exists": false,
+      "size_bytes": null,
+      "sha256": null,
+      "keys": null
+    },
+    "evaluator": {
+      "local_path": "/data/dyh/loopdit/eval/adm_evaluator.py",
+      "exists": true,
+      "upstream_repo": "openai/guided-diffusion",
+      "pinned_commit": "22e0df8183507e13a7813f8d38d51b072ca1e67c",
+      "sha256": "c8f10ab1406c45d105d7f5b347e5be06c118bd2ddef1c54789c263ebae7f1ca7"
+    }
+  },
   "legacy_models": {
     "dylomo_imagenet256_dir": "/data/dyh/loopdit/models/OneCreamBox--DyLoMo-DiT-ImageNet256",
     "files": [
@@ -431,7 +447,6 @@
     ]
   },
   "unresolved_items": [
-    "ADM reference stats npz path and sha256 (required before FID-5K/50K)",
-    "ADM evaluator pinned revision/path"
+    "ADM reference stats npz path and sha256 (required before FID-5K/50K)"
   ]
 }

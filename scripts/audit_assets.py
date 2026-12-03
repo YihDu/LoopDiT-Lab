@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 from safetensors import safe_open
 
@@ -132,6 +133,36 @@ def audit_assets(asset_root: Path, compute_full_sha: bool = False) -> dict[str, 
     dylomo_dir = models_root / "OneCreamBox--DyLoMo-DiT-ImageNet256"
     dylomo_files = sorted(str(p.relative_to(dylomo_dir)) for p in dylomo_dir.glob("*") if p.is_file()) if dylomo_dir.exists() else []
 
+    # 4b. ADM Reference Stats & Evaluator
+    eval_dir = asset_root / "eval"
+    adm_ref_path = eval_dir / "VIRTUAL_imagenet256_labeled.npz"
+    adm_eval_path = eval_dir / "adm_evaluator.py"
+
+    adm_ref_info: dict[str, Any] = {
+        "local_path": str(adm_ref_path),
+        "exists": adm_ref_path.exists(),
+        "size_bytes": adm_ref_path.stat().st_size if adm_ref_path.exists() else None,
+        "sha256": sha256_file(adm_ref_path) if adm_ref_path.exists() else None,
+        "keys": None,
+    }
+    if adm_ref_path.exists():
+        with np.load(adm_ref_path, mmap_mode="r") as npz:
+            adm_ref_info["keys"] = {k: {"shape": list(npz[k].shape), "dtype": str(npz[k].dtype)} for k in sorted(npz.files)}
+
+    adm_eval_info: dict[str, Any] = {
+        "local_path": str(adm_eval_path),
+        "exists": adm_eval_path.exists(),
+        "upstream_repo": "openai/guided-diffusion",
+        "pinned_commit": "22e0df8183507e13a7813f8d38d51b072ca1e67c",
+        "sha256": sha256_file(adm_eval_path) if adm_eval_path.exists() else None,
+    }
+
+    unresolved_items: list[str] = []
+    if not adm_ref_info["exists"]:
+        unresolved_items.append("ADM reference stats npz path and sha256 (required before FID-5K/50K)")
+    if not adm_eval_info["exists"]:
+        unresolved_items.append("ADM evaluator pinned revision/path")
+
     # 5. Environment summary
     env_info = {
         "python": sys.version.split()[0],
@@ -192,14 +223,15 @@ def audit_assets(asset_root: Path, compute_full_sha: bool = False) -> dict[str, 
             "val_cal_disjoint": len(val_cal_overlap) == 0,
         },
         "vae": vae_info,
+        "adm_evaluation": {
+            "reference_stats": adm_ref_info,
+            "evaluator": adm_eval_info,
+        },
         "legacy_models": {
             "dylomo_imagenet256_dir": str(dylomo_dir),
             "files": dylomo_files,
         },
-        "unresolved_items": [
-            "ADM reference stats npz path and sha256 (required before FID-5K/50K)",
-            "ADM evaluator pinned revision/path",
-        ],
+        "unresolved_items": unresolved_items,
     }
     return report
 

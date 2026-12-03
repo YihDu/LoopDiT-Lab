@@ -19,7 +19,11 @@ from typing import Any, Optional, Sequence
 import torch
 
 from loopdit.config import canonical_config_hash, load_yaml, validate_config
-from loopdit.evaluation.metrics import evaluate_generation_placeholder
+from loopdit.evaluation.metrics import (
+    decode_latents_to_uint8,
+    evaluate_generation_placeholder,
+    save_samples_npz,
+)
 from loopdit.models.looped_sit import LoopedSiT, build_model_from_config
 from loopdit.training.budget import estimate_sit_forward_flops
 from loopdit.training.checkpoint import load_checkpoint
@@ -176,6 +180,12 @@ def run_evaluation(
     batch_size: int = 16,
     device: str = "cpu",
     eval_seed: int = 101,
+    decode_vae: bool = False,
+    vae: Any = None,
+    vae_path: Optional[str | Path] = None,
+    save_npz: bool = False,
+    evaluator_script: Optional[str | Path] = None,
+    adm_python: Optional[str | Path] = None,
 ) -> list[dict[str, Any]]:
     cfg = load_yaml(eval_config_path)
     validate_config(cfg, require_resolved_assets=False)
@@ -196,9 +206,20 @@ def run_evaluation(
     results_jsonl = out_dir / "eval_results.jsonl"
     sample_ids = list(range(num_samples))
 
+    resolved_vae_path = vae_path
+    if (decode_vae or save_npz) and vae is None and resolved_vae_path is None:
+        asset_root = Path(cfg["paths"]["asset_root"])
+        resolved_vae_path = asset_root / "models" / "stabilityai--sd-vae-ft-ema"
+
+    resolved_eval_script = evaluator_script
+    if resolved_eval_script is None:
+        candidate = Path(cfg["paths"]["asset_root"]) / "eval" / "adm_evaluator.py"
+        if candidate.exists():
+            resolved_eval_script = candidate
+
     records: list[dict[str, Any]] = []
     for k in cfg["inference"]["candidate_depths"]:
-        _, _, gen_stats = generate_samples_for_ids(
+        latents_cat, labels_cat, gen_stats = generate_samples_for_ids(
             model,
             cfg,
             sample_ids,
@@ -207,10 +228,31 @@ def run_evaluation(
             batch_size=batch_size,
             device=device,
         )
+        sample_npz_path: Optional[Path] = None
+        if decode_vae or save_npz:
+            images_uint8 = decode_latents_to_uint8(
+                latents_cat,
+                vae=vae,
+                vae_path=resolved_vae_path,
+                latent_scale=float(cfg["data"]["latent_scale"]),
+                batch_size=batch_size,
+                device=device,
+                quantization_profile=str(cfg["inference"].get("image_quantization", "locked_eval_profile")),
+            )
+            if save_npz:
+                sample_npz_path = save_samples_npz(
+                    images_uint8,
+                    labels_cat,
+                    out_dir / f"samples_K{int(k)}_seed{eval_seed}.npz",
+                )
+
         metrics_stub = evaluate_generation_placeholder(
             reference_stats=cfg["metrics"].get("reference_stats"),
             evaluator_revision=cfg["metrics"].get("evaluator_revision"),
             num_generated=num_samples,
+            sample_npz=sample_npz_path,
+            evaluator_script=resolved_eval_script,
+            adm_python=adm_python,
         )
         rec = {
             "checkpoint_dir": str(checkpoint_dir),
@@ -240,6 +282,11 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--device", type=str, default="cpu")
     parser.add_argument("--eval-seed", type=int, default=101)
+    parser.add_argument("--decode-vae", action="store_true", help="Decode generated latents with SD-VAE-ft-EMA.")
+    parser.add_argument("--vae-path", type=Path, default=None, help="Override local AutoencoderKL path.")
+    parser.add_argument("--save-npz", action="store_true", help="Export decoded uint8 images to ADM-format .npz.")
+    parser.add_argument("--evaluator-script", type=Path, default=None, help="Pinned ADM evaluator.py path.")
+    parser.add_argument("--adm-python", type=Path, default=None, help="Python executable with TensorFlow for ADM evaluator.")
     args = parser.parse_args()
 
     recs = run_evaluation(
@@ -250,6 +297,11 @@ def main() -> None:
         batch_size=args.batch_size,
         device=args.device,
         eval_seed=args.eval_seed,
+        decode_vae=args.decode_vae,
+        vae_path=args.vae_path,
+        save_npz=args.save_npz,
+        evaluator_script=args.evaluator_script,
+        adm_python=args.adm_python,
     )
     print(json.dumps(recs, indent=2))
 

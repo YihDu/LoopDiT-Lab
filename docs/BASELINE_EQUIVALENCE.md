@@ -18,6 +18,7 @@ Test Environment: CPU only (`CUDA_VISIBLE_DEVICES=""`), Python 3.11.18, PyTorch 
 | Exact resume (`grad_accum=2`) | `tests/test_checkpoint_resume.py` | PASS | Continuous 4-step vs save@2+resume@2 match in model, EMA, seen_samples, and FLOPs within `1e-6`; missing `COMPLETED` marker rejected |
 | 2-rank DDP (CPU `gloo`) | `tests/test_checkpoint_resume.py` | PASS | Both ranks synchronize random `R`, model weights, EMA weights, and global `seen_samples` |
 | Cost oracle & cache parity | `tests/test_cost_and_cache.py` | PASS | Manual block/readout/CFG/recompute counts match ledger; `sampled_latent`, `posterior_mean_std`, `posterior_mean_logvar` (`logvar + 2*log(scale)`) and real disk shard reads verified |
+| VAE decode, ADM NPZ, FID/PR & budget pipeline | `tests/test_eval_metrics_and_budget.py` | PASS | Locked `uint8` quantization & ADM `arr_0` NPZ export, FID/k-NN Precision-Recall math, ADM stdout parser, and `benchmark_throughput.py` → `THROUGHPUT.csv` → `estimate_budget.py` verified on CPU |
 
 ## Remaining GPU-Only Checks (Deferred)
 - Single-GPU / multi-GPU BF16 throughput & peak memory (`THROUGHPUT.csv`).

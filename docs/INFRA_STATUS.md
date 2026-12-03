@@ -2,7 +2,7 @@
 
 Date: 2026-12-03 (CST)  
 Repo: `/home/jovyan/projects/loopdit/new/LoopDiT-Lab` (`https://github.com/YihDu/LoopDiT-Lab`)  
-Branch: `research/loop-principles` (forked from `sihyun-yu/REPA@67f714503e3892f993844aab088ffc5791c92613`)
+Branch: `main` (clean history; core SiT/sampler components adapted from `sihyun-yu/REPA@67f714503e3892f993844aab088ffc5791c92613`)
 
 ## Implemented & Verified on CPU
 
@@ -21,14 +21,17 @@ Branch: `research/loop-principles` (forked from `sihyun-yu/REPA@67f714503e3892f9
   - `repa_sit_linear_v1` linear FM velocity objective (`terminal` & `prefix_full_target` with `sum_to_one`/`sum`).
   - `CostLedger` (FLOPs = 2×MAC, separating estimated vs measured, readout/CFG/teacher/recompute).
   - Deterministic per-`sample_id` generation (Euler ODE, Heun ODE, Euler-Maruyama SDE) invariant to sharding.
-- **P3 Config Schema, Registry & Probes** (`loopdit/config.py`, `loopdit/evaluation/`, `scripts/compile_experiments.py`, `generate.py`):
+- **P3 Config Schema, Registry, Probes & Eval/Budget Tooling** (`loopdit/config.py`, `loopdit/evaluation/`, `scripts/compile_experiments.py`, `scripts/benchmark_throughput.py`, `scripts/estimate_budget.py`, `generate.py`):
   - Compiled all 6 initial configs (`BASE-D12`, `BASE-D8`, `LOOP-U2`, `LOOP-S2`, `LOOP-VR`, `LOOP-VH`) into `configs/compiled/` and `docs/EXPERIMENT_REGISTRY.jsonl` with independent `eval_config_hash` per `inference_scale_policy`.
   - Paired denoising probe with noise-bin breakdown (`loopdit/evaluation/probes.py`).
+  - Implemented SD-VAE-ft-EMA latent decoding (`decode_latents_to_uint8`), ADM-format `.npz` export (`save_samples_npz`), k-NN manifold Precision/Recall, and pinned ADM evaluator integration (`openai/guided-diffusion@22e0df8183507e13a7813f8d38d51b072ca1e67c` saved to `/data/dyh/loopdit/eval/adm_evaluator.py`, SHA256 `c8f10ab1406c45d1...`).
+  - Added GPU throughput benchmarker (`scripts/benchmark_throughput.py` → `docs/THROUGHPUT.csv`) and training vs. evaluation GPU-hours budget estimator (`scripts/estimate_budget.py`), verified on CPU smoke.
 
-## Pending / Placeholders (Not Yet Run by Request — No GPU Execution Yet)
+## Pending / Placeholders (No GPU Execution Yet)
 
-- **GPU Functional Smoke & Throughput (`THROUGHPUT.csv`)**: Not yet executed (per instruction: code + CPU tests first, defer GPU runs).
-- **ADM Reference Stats & Evaluator**: `metrics.reference_stats`, `reference_stats_sha256`, and `evaluator_revision` remain `unresolved` until pinned on cluster.
+- **GPU Functional Smoke & Throughput (`docs/THROUGHPUT.csv`)**: Script ready (`scripts/benchmark_throughput.py`), awaiting GPU execution.
+- **GPU-Hours Budget Table**: Script ready (`scripts/estimate_budget.py`), awaiting measured `docs/THROUGHPUT.csv`.
+- **ADM Reference Stats (`VIRTUAL_imagenet256_labeled.npz`)**: Downloading to `/data/dyh/loopdit/eval/VIRTUAL_imagenet256_labeled.npz`; once complete, run `scripts/audit_assets.py` + `scripts/compile_experiments.py` to pin `metrics.reference_stats` and `reference_stats_sha256`.
 - **P4 Mechanisms** (deferred to P4): Dropless PyTorch MoE (`models/moe.py`), input reinjection / history (`models/conditioning.py`), progressive/alignment losses (`objectives/alignment.py`).
 - **P5 External Validation** (deferred to P5): B-scale confirmation, `adapters/dylomo_ddpm.py`, T2I transfer.
 
@@ -53,11 +56,24 @@ PYTHONPATH=. python train.py \
   --save-every 5 --device cuda
 ```
 
-### 3. Standalone Evaluation (independent eval policy)
+### 3. Standalone Evaluation (independent eval policy + optional VAE decode & ADM NPZ export)
 ```bash
 PYTHONPATH=. python generate.py \
   --config configs/compiled/LOOP-S2.eval.inv_total_rounds.yaml \
   --checkpoint /data/dyh/loopdit/principles/smoke_LOOP-S2/ckpt_step_0000010 \
   --output-dir /data/dyh/loopdit/principles/eval_LOOP-S2_invR \
-  --num-samples 64 --batch-size 16 --device cuda
+  --num-samples 64 --batch-size 16 --device cuda --decode-vae --save-npz
+```
+
+### 4. GPU Throughput Benchmark & Budget Estimation
+```bash
+PYTHONPATH=. python scripts/benchmark_throughput.py \
+  --device cuda --precision bf16 --world-size 1 \
+  --per-device-batch-size 32 --train-steps 10 --warmup-steps 2 \
+  --gen-samples 16 --gen-batch-size 16 --output docs/THROUGHPUT.csv
+
+PYTHONPATH=. python scripts/estimate_budget.py \
+  --throughput-csv docs/THROUGHPUT.csv \
+  --registry-jsonl docs/EXPERIMENT_REGISTRY.jsonl \
+  --train-steps 100000
 ```

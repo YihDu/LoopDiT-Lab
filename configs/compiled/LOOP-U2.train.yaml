@@ -160,7 +160,7 @@ inference:
   image_quantization: locked_eval_profile
 metrics:
   evaluator: adm_pinned
-  evaluator_revision: unresolved
+  evaluator_revision: openai/guided-diffusion@22e0df8183507e13a7813f8d38d51b072ca1e67c
   reference_stats: unresolved
   reference_stats_sha256: unresolved
   smoke_samples: 64
