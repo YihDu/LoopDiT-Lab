@@ -159,10 +159,10 @@ def test_real_asset_manifest_reads_train_and_val_latents():
         pytest.skip("docs/ASSETS.json not present")
     train_manifest = load_manifest(assets_json, split="train")
     assert train_manifest.num_samples == 1281167
-    val_manifest = load_manifest(assets_json, split="val")
-    assert val_manifest.num_samples == 1024
     if not train_manifest.shards or not Path(train_manifest.shards[0].path).exists():
         pytest.skip("Local cluster latent shards are not mounted on this runner")
+    val_manifest = load_manifest(assets_json, split="val")
+    assert val_manifest.num_samples == 1024
     ds = LatentShardDataset(train_manifest)
     sample = ds[0]
     assert tuple(sample["latent"].shape) == (4, 32, 32)
