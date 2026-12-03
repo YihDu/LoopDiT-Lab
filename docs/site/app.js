@@ -212,14 +212,6 @@
     switchView("questions");
   }
 
-  function openComparison(refId, candId) {
-    if (state.armsById[refId]) state.refId = refId;
-    if (state.armsById[candId]) state.candId = candId;
-    syncComparatorSelects();
-    renderComparison();
-    switchView("atlas");
-  }
-
   function initTopControls() {
     document.querySelectorAll(".nav-tab").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.getAttribute("data-view")));
@@ -918,9 +910,6 @@
                       <strong>${fmtFlops(prof.gen_flops_per_sample)}</strong>
                     </div>
                   </div>
-                  <button class="tool-btn" type="button" data-compare-ref="${escapeHtml(refTarget)}" data-compare-cand="${escapeHtml(arm.id)}">
-                    与 ${escapeHtml(refTarget)} 核验预算对齐
-                  </button>
                 </div>
               </div>
             </details>`;
@@ -968,14 +957,6 @@
       </header>
 
       ${groupsHtml}`;
-
-    stage.querySelectorAll("[data-compare-cand]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const r = btn.getAttribute("data-compare-ref");
-        const c = btn.getAttribute("data-compare-cand");
-        openComparison(r === c ? "BASE-D12" : r, c);
-      });
-    });
   }
 
   /* ---------------- View 03: Dual-Community Comparator & Master Table ---------------- */
@@ -1186,34 +1167,12 @@
           <td class="num-col">${fmtM(prof.unique_non_embedding_params)}</td>
           <td class="num-col">${fmtFlops(prof.train_flops_per_update)}</td>
           <td class="mono-note">K ∈ {${escapeHtml(depths)}}</td>
-          <td>
-            <div class="row-btn-group">
-              <button class="tool-btn" type="button" data-set-ref="${escapeHtml(a.id)}">设为基线</button>
-              <button class="tool-btn" type="button" data-set-cand="${escapeHtml(a.id)}">设为待测</button>
-            </div>
-          </td>
         </tr>`;
       })
       .join("");
 
     tbody.querySelectorAll("[data-table-q]").forEach((btn) => {
       btn.addEventListener("click", () => openQuestion(btn.getAttribute("data-table-q")));
-    });
-    tbody.querySelectorAll("[data-set-ref]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.refId = btn.getAttribute("data-set-ref");
-        syncComparatorSelects();
-        renderComparison();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
-    });
-    tbody.querySelectorAll("[data-set-cand]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.candId = btn.getAttribute("data-set-cand");
-        syncComparatorSelects();
-        renderComparison();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      });
     });
   }
 
