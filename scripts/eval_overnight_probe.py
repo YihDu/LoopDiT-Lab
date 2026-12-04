@@ -165,11 +165,11 @@ def evaluate_dynamic_stopping(
     eps_by_t = {t_val: torch.randn(val_x0.shape, generator=g, dtype=torch.float32) for t_val in TIMESTEPS}
     use_bf16 = dev.type == "cuda"
 
-    # Precompute prefix readouts v_1..v_{max_k} for every sample & timestep using exact prefix_readout_steps
+    # Precompute prefix readouts v_1..v_{max_k} for every sample & timestep using exact requested_prefix_rounds
     plan = model.make_plan(
         num_rounds=max_k,
         request_kind="full_rollout",
-        prefix_readout_steps=tuple(range(1, max_k + 1)),
+        requested_prefix_rounds=tuple(range(1, max_k + 1)),
     )
     # Accumulate per-(t, k) predictions for clean exact Pareto evaluation
     fixed_results: dict[int, dict[str, float]] = {}
