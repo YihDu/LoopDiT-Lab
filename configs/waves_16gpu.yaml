@@ -1,0 +1,794 @@
+schema_version: loopdit_campaign_v1
+campaign_id: progressive_16gpu
+dataset_samples: 1281167
+epoch_note: Approximate ImageNet epochs = step * 256 / 1281167. 100K quick screen
+  ends near 20 epochs; 400K primary plus 800K extension records 80/160 epoch crossover.
+waves:
+- id: wave1_anchors_and_core
+  gpu_budget: 16
+  depends_on: []
+  go_no_go_gate: Compare equal-parameter anchors, multi-epoch dense crossover, and
+    K=1..8 extrapolation.
+  jobs:
+  - arm_id: BASE-D12
+    config_arm: BASE-D12
+    kind: train
+    slot: 0
+    gpus_per_run: 8
+    nodes: 1
+    gpus_per_node: 8
+    per_gpu_batch_size: 32
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on: []
+    go_no_go_gate: Compare equal-parameter anchors, multi-epoch dense crossover, and
+      K=1..8 extrapolation.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: BASE-D8
+    config_arm: BASE-D8
+    kind: train
+    slot: 0
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on: []
+    go_no_go_gate: Compare equal-parameter anchors, multi-epoch dense crossover, and
+      K=1..8 extrapolation.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: BASE-TALL-D12
+    config_arm: BASE-TALL-D12
+    kind: train
+    slot: 0
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on: []
+    go_no_go_gate: Compare equal-parameter anchors, multi-epoch dense crossover, and
+      K=1..8 extrapolation.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: LOOP-S2
+    config_arm: LOOP-S2
+    kind: train
+    slot: 1
+    gpus_per_run: 8
+    nodes: 1
+    gpus_per_node: 8
+    per_gpu_batch_size: 32
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on: []
+    go_no_go_gate: Compare equal-parameter anchors, multi-epoch dense crossover, and
+      K=1..8 extrapolation.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q2-ADAPT-GATE
+    config_arm: Q2-ADAPT-GATE
+    kind: train
+    slot: 1
+    gpus_per_run: 8
+    nodes: 1
+    gpus_per_node: 8
+    per_gpu_batch_size: 32
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on: []
+    go_no_go_gate: Compare equal-parameter anchors, multi-epoch dense crossover, and
+      K=1..8 extrapolation.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+- id: wave2_single_var_ablations
+  gpu_budget: 16
+  depends_on:
+  - wave1_anchors_and_core
+  go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8 improvement;
+    record checkpoint and config.
+  jobs:
+  - arm_id: Q1-PURE-080
+    config_arm: Q1-PURE-080
+    kind: train
+    slot: 0
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q1-VISIT-NORM
+    config_arm: Q1-VISIT-NORM
+    kind: train
+    slot: 0
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: MODERN-D12
+    config_arm: MODERN-D12
+    kind: train
+    slot: 0
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q2-MODERN-LOOP
+    config_arm: Q2-MODERN-LOOP
+    kind: train
+    slot: 0
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q2-REINJ-ADD
+    config_arm: Q2-REINJ-ADD
+    kind: train
+    slot: 1
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q2-WHOLE-CORE
+    config_arm: Q2-WHOLE-CORE
+    kind: train
+    slot: 1
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q3-DEEP-SUP
+    config_arm: Q3-DEEP-SUP
+    kind: train
+    slot: 1
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q3-TRAJ-SUP
+    config_arm: Q3-TRAJ-SUP
+    kind: train
+    slot: 1
+    gpus_per_run: 4
+    nodes: 1
+    gpus_per_node: 4
+    per_gpu_batch_size: 64
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q3-SELF-DISTILL
+    config_arm: Q3-SELF-DISTILL
+    kind: train
+    slot: 2
+    gpus_per_run: 8
+    nodes: 1
+    gpus_per_node: 8
+    per_gpu_batch_size: 32
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+  - arm_id: Q3-TBPTT-G2
+    config_arm: Q3-TBPTT-G2
+    kind: train
+    slot: 2
+    gpus_per_run: 8
+    nodes: 1
+    gpus_per_node: 8
+    per_gpu_batch_size: 32
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 100000
+    milestone_steps:
+    - 25000
+    - 50000
+    - 100000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave1_anchors_and_core
+    go_no_go_gate: Select exactly one Golden Loop Core with K=1 quality and K=4..8
+      improvement; record checkpoint and config.
+    seed: 42
+    milestone_epochs:
+    - 5
+    - 10
+    - 20
+- id: wave3_dynamic_inference
+  gpu_budget: 16
+  depends_on:
+  - wave2_single_var_ablations
+  go_no_go_gate: Require real FID-50K, matched mean FLOPs and measured latency for
+    K/NFE, guidance, noise schedules and sample stopping.
+  jobs:
+  - arm_id: Q4-K-VS-NFE
+    config_arm: Q4-K-VS-NFE
+    kind: eval
+    slot: 0
+    gpus_per_run: 1
+    nodes: 1
+    gpus_per_node: 1
+    per_gpu_batch_size: 256
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 0
+    milestone_steps: []
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave2_single_var_ablations
+    go_no_go_gate: Require real FID-50K, matched mean FLOPs and measured latency for
+      K/NFE, guidance, noise schedules and sample stopping.
+    seed: 42
+    milestone_epochs: []
+    requires_golden_core: true
+    num_samples: 50000
+    eval_grid:
+      candidate_depths:
+      - 1
+      - 2
+      - 4
+      - 6
+      num_steps:
+      - 25
+      - 50
+      - 100
+      - 250
+      loop_guidance_scale:
+      - 1.0
+      - 1.5
+  - arm_id: Q4-NOISE-STAGE
+    config_arm: Q4-NOISE-STAGE
+    kind: eval
+    slot: 1
+    gpus_per_run: 1
+    nodes: 1
+    gpus_per_node: 1
+    per_gpu_batch_size: 256
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 0
+    milestone_steps: []
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave2_single_var_ablations
+    go_no_go_gate: Require real FID-50K, matched mean FLOPs and measured latency for
+      K/NFE, guidance, noise schedules and sample stopping.
+    seed: 42
+    milestone_epochs: []
+    requires_golden_core: true
+    num_samples: 50000
+    blocked_reason: Sampler API has no noise-stage depth schedule or sample-level
+      stopping implementation.
+  - arm_id: Q4-DYNAMIC-STOP
+    config_arm: Q4-DYNAMIC-STOP
+    kind: eval
+    slot: 2
+    gpus_per_run: 1
+    nodes: 1
+    gpus_per_node: 1
+    per_gpu_batch_size: 256
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 0
+    milestone_steps: []
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave2_single_var_ablations
+    go_no_go_gate: Require real FID-50K, matched mean FLOPs and measured latency for
+      K/NFE, guidance, noise schedules and sample stopping.
+    seed: 42
+    milestone_epochs: []
+    requires_golden_core: true
+    num_samples: 50000
+    blocked_reason: Sampler API has no noise-stage depth schedule or sample-level
+      stopping implementation.
+- id: wave4_scale_and_moe
+  gpu_budget: 16
+  depends_on:
+  - wave3_dynamic_inference
+  go_no_go_gate: Require B-scale crossover trajectories and CFG=1.0 / SDE250 CFG=1.5
+    FID-50K; parameter/FLOPs matched MoE controls.
+  jobs:
+  - arm_id: GOLDEN-B
+    config_arm: Q2-ADAPT-GATE
+    kind: train
+    slot: 0
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave3_dynamic_inference
+    go_no_go_gate: Require B-scale crossover trajectories and CFG=1.0 / SDE250 CFG=1.5
+      FID-50K; parameter/FLOPs matched MoE controls.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+    requires_golden_core: true
+  - arm_id: MODERN-D12-B
+    config_arm: MODERN-D12
+    kind: train
+    slot: 1
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave3_dynamic_inference
+    go_no_go_gate: Require B-scale crossover trajectories and CFG=1.0 / SDE250 CFG=1.5
+      FID-50K; parameter/FLOPs matched MoE controls.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+  - arm_id: BASE-TALL-D12-B
+    config_arm: BASE-TALL-D12
+    kind: train
+    slot: 2
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave3_dynamic_inference
+    go_no_go_gate: Require B-scale crossover trajectories and CFG=1.0 / SDE250 CFG=1.5
+      FID-50K; parameter/FLOPs matched MoE controls.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+  - arm_id: Q5-LOOP-MOE
+    config_arm: Q5-LOOP-MOE
+    kind: train
+    slot: 3
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave3_dynamic_inference
+    go_no_go_gate: Require B-scale crossover trajectories and CFG=1.0 / SDE250 CFG=1.5
+      FID-50K; parameter/FLOPs matched MoE controls.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+    blocked_reason: 'Atlas roadmap placeholder: real MoE/MoT model, training data
+      and matched baseline budgets must be implemented and validated.'
+  - arm_id: BASE-MOE-B
+    config_arm: BASE-MOE
+    kind: train
+    slot: 4
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave3_dynamic_inference
+    go_no_go_gate: Require B-scale crossover trajectories and CFG=1.0 / SDE250 CFG=1.5
+      FID-50K; parameter/FLOPs matched MoE controls.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+    blocked_reason: 'Atlas roadmap placeholder: real MoE/MoT model, training data
+      and matched baseline budgets must be implemented and validated.'
+- id: wave5_multimodal_mot
+  gpu_budget: 16
+  depends_on:
+  - wave4_scale_and_moe
+  go_no_go_gate: Compare symmetric MoT and MoLo with modality depth grids, noise stopping
+    and tower update rates.
+  jobs:
+  - arm_id: Q5-LOOP-MOT
+    config_arm: Q5-LOOP-MOT
+    kind: train
+    slot: 0
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave4_scale_and_moe
+    go_no_go_gate: Compare symmetric MoT and MoLo with modality depth grids, noise
+      stopping and tower update rates.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+    blocked_reason: 'Atlas roadmap placeholder: real MoE/MoT model, training data
+      and matched baseline budgets must be implemented and validated.'
+  - arm_id: BASE-SYMMETRIC-MOT
+    config_arm: BASE-SYMMETRIC-MOT
+    kind: train
+    slot: 1
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave4_scale_and_moe
+    go_no_go_gate: Compare symmetric MoT and MoLo with modality depth grids, noise
+      stopping and tower update rates.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+    blocked_reason: 'Atlas roadmap placeholder: real MoE/MoT model, training data
+      and matched baseline budgets must be implemented and validated.'
+  - arm_id: BASE-MOLO
+    config_arm: BASE-MOLO
+    kind: train
+    slot: 2
+    gpus_per_run: 16
+    nodes: 2
+    gpus_per_node: 8
+    per_gpu_batch_size: 16
+    grad_accum_steps: 1
+    global_batch_size: 256
+    train_steps: 800000
+    milestone_steps:
+    - 100000
+    - 200000
+    - 400000
+    - 800000
+    eval_presets:
+    - unguided_ode50
+    - guided_sde250
+    depends_on:
+    - wave4_scale_and_moe
+    go_no_go_gate: Compare symmetric MoT and MoLo with modality depth grids, noise
+      stopping and tower update rates.
+    seed: 42
+    milestone_epochs:
+    - 20
+    - 40
+    - 80
+    - 160
+    scale: B
+    primary_train_steps: 400000
+    crossover_extension_steps: 800000
+    blocked_reason: 'Atlas roadmap placeholder: real MoE/MoT model, training data
+      and matched baseline budgets must be implemented and validated.'

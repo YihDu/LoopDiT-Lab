@@ -16,7 +16,7 @@ import json
 import os
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Sequence, Any, Optional
 
 import torch
 import torch.distributed as dist
@@ -206,6 +206,9 @@ def run_training(
     synthetic: bool = False,
     synthetic_samples: int = 256,
     ema_buffer_policy: str = "copy",
+    milestone_steps: Sequence[int] = (),
+    checkpoint_root: Optional[str | Path] = None,
+    metrics_path: Optional[str | Path] = None,
 ) -> dict[str, Any]:
     """Execute training loop for `max_steps` optimizer updates and return final summary."""
     validate_config(cfg, require_resolved_assets=(not synthetic))
@@ -264,9 +267,9 @@ def run_training(
     ledger = CostLedger()
     start_step = 0
 
-    # 3. Optional exact resume
+    # 3. Optional exact resume (always load on CPU so generator RNG byte tensors stay on CPU)
     if resume_from is not None:
-        ckpt = load_checkpoint(resume_from, map_location=dev, require_completed=True)
+        ckpt = load_checkpoint(resume_from, map_location="cpu", require_completed=True)
         if ckpt["config_hash"] != cfg_hash:
             raise ValueError(
                 f"Resume config_hash mismatch: checkpoint={ckpt['config_hash']} vs current={cfg_hash}"
@@ -274,16 +277,31 @@ def run_training(
         unwrap_model(train_model).load_state_dict(ckpt["model"])
         if ckpt.get("ema") is not None:
             ema.load_state_dict(ckpt["ema"])
+            ema.shadow.to(dev)
         optimizer.load_state_dict(ckpt["optimizer"])
-        cursor.load_state_dict(ckpt["data_cursor"])
-        rng.load_state_dict(ckpt["rng"])
+        for opt_state in optimizer.state.values():
+            for k, v in opt_state.items():
+                if isinstance(v, torch.Tensor):
+                    opt_state[k] = v.to(dev)
+        raw_cursor = ckpt["data_cursor"]
+        if isinstance(raw_cursor, dict) and "by_rank" in raw_cursor:
+            cursor_state = raw_cursor["by_rank"].get(str(rank), raw_cursor.get("default"))
+        else:
+            cursor_state = raw_cursor
+        cursor.load_state_dict(cursor_state)
+        raw_rng = ckpt["rng"]
+        if isinstance(raw_rng, dict) and "by_rank" in raw_rng:
+            rng_state = raw_rng["by_rank"].get(str(rank), raw_rng.get("default"))
+        else:
+            rng_state = raw_rng
+        rng.load_state_dict(rng_state)
         ledger.load_state_dict(ckpt["cost_ledger"])
         start_step = int(ckpt["step"])
 
     out_dir = Path(output_dir)
     if rank == 0:
         out_dir.mkdir(parents=True, exist_ok=True)
-    log_path = out_dir / "train_log.jsonl"
+    log_path = Path(metrics_path) if metrics_path is not None else out_dir / "train_log.jsonl"
 
     train_model.train()
     precision = str(tr["precision"])
@@ -429,16 +447,35 @@ def run_training(
             with log_path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(last_metrics) + "\n")
 
-        if save_every > 0 and (step % save_every == 0 or step == max_steps):
+        if step in milestone_steps or (save_every > 0 and (step % save_every == 0 or step == max_steps)):
+            if distributed:
+                gathered_cursors: list[Any] = [None] * world_size if rank == 0 else []
+                gathered_rngs: list[Any] = [None] * world_size if rank == 0 else []
+                dist.gather_object(cursor.state_dict(), gathered_cursors if rank == 0 else None, dst=0)
+                dist.gather_object(rng.state_dict(), gathered_rngs if rank == 0 else None, dst=0)
+                saved_cursor = (
+                    {"by_rank": {str(r): gathered_cursors[r] for r in range(world_size)}, "default": gathered_cursors[0]}
+                    if rank == 0
+                    else {}
+                )
+                saved_rng = (
+                    {"by_rank": {str(r): gathered_rngs[r] for r in range(world_size)}, "default": gathered_rngs[0]}
+                    if rank == 0
+                    else {}
+                )
+            else:
+                saved_cursor = cursor.state_dict()
+                saved_rng = rng.state_dict()
+
             if rank == 0:
                 save_checkpoint_atomic(
-                    out_dir / f"ckpt_step_{step:07d}",
+                    (Path(checkpoint_root) if checkpoint_root is not None else out_dir) / f"ckpt_step_{step:07d}",
                     model=train_model,
                     ema=ema,
                     optimizer=optimizer,
                     step=step,
-                    data_cursor=cursor.state_dict(),
-                    rng_state=rng.state_dict(),
+                    data_cursor=saved_cursor,
+                    rng_state=saved_rng,
                     cost_ledger_state=ledger.state_dict(),
                     config_hash=cfg_hash,
                     config=cfg,
