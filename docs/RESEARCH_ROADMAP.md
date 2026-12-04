@@ -88,6 +88,7 @@
 - **模型与训练/评测入口**：[loopdit/models/looped_sit.py](../loopdit/models/looped_sit.py)、[train.py](../train.py)、[generate.py](../generate.py)、[samplers.py](../samplers.py)
 - **双社区预算预检工具**：[scripts/compare_configs.py](../scripts/compare_configs.py)
 - **交互式研究图谱**：[docs/site/index.html](site/index.html)（通过 `python scripts/serve_site.py --port 8876` 启动）
+- **社区反共识审计与 P0–P2 实验清单**：[docs/COUNTER_CONSENSUS_AGENDA.md](COUNTER_CONSENSUS_AGENDA.md)（2026-12-05 由 `codex/gpt-6-astra` 深度文献审计产出，含 19 篇核实文献、5 项自查混淆点、8 项机理探针 `M1–M8` 与 16 项分级实验 `P0–P2`）
 
 ---
 
