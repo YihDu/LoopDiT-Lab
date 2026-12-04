@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import shlex
 import subprocess
@@ -100,38 +101,38 @@ def clean_kube_env() -> dict[str, str]:
     return env
 
 
-def submit_job(phase: dict, job: dict) -> str:
-    arm = job["arm"]
-    ngpus = int(phase["ngpus"])
+def submit_packed_node(phase: dict, node_idx: int, node_jobs: list[dict]) -> str:
+    ngpus_per_job = int(phase["ngpus"])
     wrapper_dir = RUNS_ROOT / CAMPAIGN / phase["id"] / "_launchers"
     wrapper_dir.mkdir(parents=True, exist_ok=True)
-    wrapper = wrapper_dir / f"launch_{arm}.sh"
-    args = [
-        "--campaign", CAMPAIGN,
-        "--phase", phase["id"],
-        "--arm", arm,
-        "--atlas-arm", job["atlas_arm"],
-        "--base-config", job["base_config"],
-        "--runs-root", str(RUNS_ROOT),
-        "--steps", str(job["steps"]),
-        "--milestones", job["milestones"],
-        "--per-gpu-bs", str(phase["per_gpu_bs"]),
-        "--scale", job.get("scale", "S"),
-    ]
-    if job.get("modern"):
-        args.append("--modern")
-
+    manifest_json = wrapper_dir / f"node{node_idx}_manifest.json"
+    manifest_json.write_text(
+        json.dumps(
+            {
+                "campaign": CAMPAIGN,
+                "phase_id": phase["id"],
+                "runs_root": str(RUNS_ROOT),
+                "ngpus_per_job": ngpus_per_job,
+                "per_gpu_bs": int(phase["per_gpu_bs"]),
+                "log_dir": str(RUNS_ROOT / CAMPAIGN / phase["id"] / "_logs"),
+                "jobs": node_jobs,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    wrapper = wrapper_dir / f"launch_node{node_idx}_8gpu.sh"
     wrapper.write_text(
         "#!/usr/bin/env bash\n"
-        f"#SBATCH --job-name=loopdit-{arm.lower()}\n"
+        f"#SBATCH --job-name=loopdit-{phase['id'][:8]}-n{node_idx}\n"
         "#SBATCH --nodes=1\n"
         "#SBATCH --ntasks=1\n"
-        f"#SBATCH --gpus-per-task=nvidia.com/gpu:{ngpus}\n"
-        f"#SBATCH --cpus-per-task={phase['cpus']}\n"
-        f"#SBATCH --mem-per-task={phase['mem']}\n"
+        "#SBATCH --gpus-per-task=nvidia.com/gpu:8\n"
+        "#SBATCH --cpus-per-task=64\n"
+        "#SBATCH --mem-per-task=384Gi\n"
         "set -euo pipefail\n"
-        f"export NGPUS={ngpus}\n"
-        f"exec bash {shlex.quote(str(ROOT / 'jobs/overnight_20261204/entry_ngpu.sh'))} {shlex.join(args)}\n",
+        f"exec bash {shlex.quote(str(ROOT / 'jobs/overnight_20261204/entry_8gpu_packed.sh'))} {shlex.quote(str(manifest_json))}\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
@@ -144,7 +145,8 @@ def submit_job(phase: dict, job: dict) -> str:
     ]
     res = subprocess.run(cmd, env=clean_kube_env(), capture_output=True, text=True, check=True)
     out = (res.stdout + "\n" + res.stderr).strip()
-    log(f"SUBMITTED {arm} ({ngpus} GPU, bs={phase['per_gpu_bs']}) -> {out.splitlines()[0]}")
+    arms = [j["arm"] for j in node_jobs]
+    log(f"SUBMITTED PACKED 8-GPU NODE {node_idx} ({len(node_jobs)}x{ngpus_per_job}GPU: {arms}) -> {out.splitlines()[0]}")
     for tok in out.split():
         if tok.startswith("job.batch/"):
             return tok.split("/", 1)[1]
@@ -228,16 +230,23 @@ def main() -> None:
         submitted_map: dict[str, str] = {}
         last_completed_count = 0
 
+        pending_jobs = []
         for j in phase_jobs:
             rdir = run_dir(RUNS_ROOT, CAMPAIGN, phase["id"], j["arm"], 42)
             prev = read_json(rdir / "run_manifest.json", {})
             if prev.get("status") == "completed":
                 log(f"SKIP {j['arm']} (already completed)")
                 continue
-            jn = submit_job(phase, j)
+            pending_jobs.append(j)
+
+        jobs_per_node = 8 // int(phase["ngpus"])
+        for node_idx, start in enumerate(range(0, len(pending_jobs), jobs_per_node)):
+            chunk = pending_jobs[start : start + jobs_per_node]
+            jn = submit_packed_node(phase, node_idx, chunk)
             if jn:
-                submitted_map[j["arm"]] = jn
                 active_kjobs.append(jn)
+                for j in chunk:
+                    submitted_map[j["arm"]] = jn
 
         while True:
             statuses = {}
