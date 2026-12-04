@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Autonomous 16-GPU overnight orchestrator (21:30 -> 07:45 CST).
+"""High-utilization 16-GPU (H20Z 143GB) overnight orchestrator (21:45 -> 07:45 CST).
 
-- Runs 3 sequential phases, each using strictly 16 GPUs (4 parallel 4-GPU single-node jobs).
-- Monitors completion via canonical run_manifest.json + kubectl pod status.
-- After every phase completes, publishes structured results + EMA milestones to private HF
-  (YihDu/LoopDiT-Lab-runs) and refreshes docs/site/data/dashboard.json live.
-- Enforces a hard 07:45 CST cutoff so all 16 GPUs are cleanly released before 08:00 AM.
+- Wave A (16 x 1-GPU = 16 GPUs, per_gpu_bs=256, ZERO DDP/NCCL overhead, ~95%+ H20Z util):
+    4 Multi-Epoch 50K crossover runs (40K steps ~ 205 ep)
+  + 12 Full ImageNet-1K (1.28M) 100K-step Q0-Q3 core ablations
+- Wave B (8 x 2-GPU = 16 GPUs, per_gpu_bs=128, SiT-B 768d Scale-Up, 200K steps on Full ImageNet-1K)
+- Incrementally publishes structured results + EMA milestones to private HF (YihDu/LoopDiT-Lab-runs)
+  and refreshes docs/site/data/dashboard.json whenever any job completes.
+- Enforces a hard 07:45 CST cutoff so all 16 GPUs are cleanly freed before 08:00 AM.
 """
 from __future__ import annotations
 
-import json
 import os
 import shlex
 import subprocess
@@ -28,47 +29,57 @@ NAMESPACE = os.environ.get("KUBE_USER_NAMESPACE", "user-yihangcs")
 QUEUE = os.environ.get("KUEUE_USER_QUEUE", "user-queue-yihangcs")
 CST = timezone(timedelta(hours=8))
 
-# Hard cutoff: 2026-12-05 07:45:00 CST (15 min safety margin before 08:00 AM)
+# Hard cutoff: 2026-12-05 07:45:00 CST
 CUTOFF_CST = datetime(2026, 12, 5, 7, 45, 0, tzinfo=CST)
+
+BASE_50K = str(ROOT / "configs/overnight/base_50k.yaml")
+BASE_FULL = str(ROOT / "configs/overnight/base_full.yaml")
 
 PHASES = [
     {
-        "id": "phase1_multiepoch_50k",
-        "title": "Phase 1 · 50K 多 Epoch 正则化反超实证 (40K steps ≈ 205 ep)",
-        "base_config": str(ROOT / "configs/overnight/base_50k.yaml"),
-        "steps": 40000,
-        "milestones": "2000,5000,10000,20000,30000,40000",
+        "id": "waveA_16x1gpu_sit_s",
+        "title": "Wave A · 16×1卡满载并发 (4组 50K多Epoch反超 + 12组 Full-1.28M Q0-Q3核心)",
+        "ngpus": 1,
+        "per_gpu_bs": 256,
+        "cpus": 8,
+        "mem": "64Gi",
         "jobs": [
-            {"arm": "OV1-BASE-D12", "atlas_arm": "BASE-D12", "modern": False},
-            {"arm": "OV1-BASE-TALL-D12", "atlas_arm": "BASE-TALL-D12", "modern": False},
-            {"arm": "OV1-LOOP-S2", "atlas_arm": "LOOP-S2", "modern": False},
-            {"arm": "OV1-ADAPT-GATE", "atlas_arm": "Q2-ADAPT-GATE", "modern": False},
+            # 4 Multi-Epoch 50K Crossover runs (40K steps ~ 205 epochs)
+            {"arm": "OV1-BASE-D12", "atlas_arm": "BASE-D12", "base_config": BASE_50K, "steps": 40000, "milestones": "2000,5000,10000,20000,30000,40000", "modern": False, "scale": "S"},
+            {"arm": "OV1-BASE-TALL-D12", "atlas_arm": "BASE-TALL-D12", "base_config": BASE_50K, "steps": 40000, "milestones": "2000,5000,10000,20000,30000,40000", "modern": False, "scale": "S"},
+            {"arm": "OV1-LOOP-S2", "atlas_arm": "LOOP-S2", "base_config": BASE_50K, "steps": 40000, "milestones": "2000,5000,10000,20000,30000,40000", "modern": False, "scale": "S"},
+            {"arm": "OV1-ADAPT-GATE", "atlas_arm": "Q2-ADAPT-GATE", "base_config": BASE_50K, "steps": 40000, "milestones": "2000,5000,10000,20000,30000,40000", "modern": False, "scale": "S"},
+            # 12 Full ImageNet-1K (1.28M) 100K-step Q0-Q3 core ablations
+            {"arm": "OV2-BASE-D12", "atlas_arm": "BASE-D12", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-BASE-D8", "atlas_arm": "BASE-D8", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-BASE-TALL-D12", "atlas_arm": "BASE-TALL-D12", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-MODERN-D12", "atlas_arm": "MODERN-D12", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": True, "scale": "S"},
+            {"arm": "OV2-PURE-080", "atlas_arm": "Q1-PURE-080", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-VISIT-NORM", "atlas_arm": "Q1-VISIT-NORM", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-LOOP-S2", "atlas_arm": "LOOP-S2", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-ADAPT-GATE", "atlas_arm": "Q2-ADAPT-GATE", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": False, "scale": "S"},
+            {"arm": "OV2-MODERN-LOOP", "atlas_arm": "Q2-MODERN-LOOP", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": True, "scale": "S"},
+            {"arm": "OV2-REINJ-ADD", "atlas_arm": "Q2-REINJ-ADD", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": True, "scale": "S"},
+            {"arm": "OV2-LIFT-TRAJ", "atlas_arm": "Q3-TRAJ-SUP", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": True, "scale": "S"},
+            {"arm": "OV2-SELF-DISTILL", "atlas_arm": "Q3-SELF-DISTILL", "base_config": BASE_FULL, "steps": 100000, "milestones": "25000,50000,75000,100000", "modern": True, "scale": "S"},
         ],
     },
     {
-        "id": "phase2_modern_supervision_full",
-        "title": "Phase 2 · Full ImageNet-1K 现代主干 + 监督外推对决 (100K steps ≈ 20 ep)",
-        "base_config": str(ROOT / "configs/overnight/base_full.yaml"),
-        "steps": 100000,
-        "milestones": "25000,50000,75000,100000",
+        "id": "waveB_8x2gpu_sit_b",
+        "title": "Wave B · 8×2卡 SiT-B (768d) 放大尺度验证 (200K steps ≈ 40 ep)",
+        "ngpus": 2,
+        "per_gpu_bs": 128,
+        "cpus": 16,
+        "mem": "128Gi",
         "jobs": [
-            {"arm": "OV2-MODERN-D12", "atlas_arm": "MODERN-D12", "modern": True},
-            {"arm": "OV2-MODERN-LOOP", "atlas_arm": "Q2-MODERN-LOOP", "modern": True},
-            {"arm": "OV2-LIFT-TRAJ", "atlas_arm": "Q3-TRAJ-SUP", "modern": True},
-            {"arm": "OV2-SELF-DISTILL", "atlas_arm": "Q3-SELF-DISTILL", "modern": True},
-        ],
-    },
-    {
-        "id": "phase3_classic_and_reinj_full",
-        "title": "Phase 3 · Full ImageNet-1K 经典锚点 + 重注与 DeepSup (100K steps ≈ 20 ep)",
-        "base_config": str(ROOT / "configs/overnight/base_full.yaml"),
-        "steps": 100000,
-        "milestones": "25000,50000,75000,100000",
-        "jobs": [
-            {"arm": "OV3-BASE-D12", "atlas_arm": "BASE-D12", "modern": False},
-            {"arm": "OV3-BASE-TALL-D12", "atlas_arm": "BASE-TALL-D12", "modern": False},
-            {"arm": "OV3-REINJ-ADD", "atlas_arm": "Q2-REINJ-ADD", "modern": True},
-            {"arm": "OV3-DEEP-SUP", "atlas_arm": "Q3-DEEP-SUP", "modern": True},
+            {"arm": "OVB-MODERN-D12", "atlas_arm": "MODERN-D12", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-BASE-TALL-D12", "atlas_arm": "BASE-TALL-D12", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-MODERN-LOOP", "atlas_arm": "Q2-MODERN-LOOP", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-REINJ-ADD", "atlas_arm": "Q2-REINJ-ADD", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-LIFT-TRAJ", "atlas_arm": "Q3-TRAJ-SUP", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-SELF-DISTILL", "atlas_arm": "Q3-SELF-DISTILL", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-DEEP-SUP", "atlas_arm": "Q3-DEEP-SUP", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
+            {"arm": "OVB-TBPTT-G2", "atlas_arm": "Q3-TBPTT-G2", "base_config": BASE_FULL, "steps": 200000, "milestones": "50000,100000,150000,200000", "modern": True, "scale": "B"},
         ],
     },
 ]
@@ -89,8 +100,9 @@ def clean_kube_env() -> dict[str, str]:
     return env
 
 
-def submit_4gpu_job(phase: dict, job: dict) -> str:
+def submit_job(phase: dict, job: dict) -> str:
     arm = job["arm"]
+    ngpus = int(phase["ngpus"])
     wrapper_dir = RUNS_ROOT / CAMPAIGN / phase["id"] / "_launchers"
     wrapper_dir.mkdir(parents=True, exist_ok=True)
     wrapper = wrapper_dir / f"launch_{arm}.sh"
@@ -99,10 +111,12 @@ def submit_4gpu_job(phase: dict, job: dict) -> str:
         "--phase", phase["id"],
         "--arm", arm,
         "--atlas-arm", job["atlas_arm"],
-        "--base-config", phase["base_config"],
+        "--base-config", job["base_config"],
         "--runs-root", str(RUNS_ROOT),
-        "--steps", str(phase["steps"]),
-        "--milestones", phase["milestones"],
+        "--steps", str(job["steps"]),
+        "--milestones", job["milestones"],
+        "--per-gpu-bs", str(phase["per_gpu_bs"]),
+        "--scale", job.get("scale", "S"),
     ]
     if job.get("modern"):
         args.append("--modern")
@@ -112,11 +126,12 @@ def submit_4gpu_job(phase: dict, job: dict) -> str:
         f"#SBATCH --job-name=loopdit-{arm.lower()}\n"
         "#SBATCH --nodes=1\n"
         "#SBATCH --ntasks=1\n"
-        "#SBATCH --gpus-per-task=nvidia.com/gpu:4\n"
-        "#SBATCH --cpus-per-task=32\n"
-        "#SBATCH --mem-per-task=192Gi\n"
+        f"#SBATCH --gpus-per-task=nvidia.com/gpu:{ngpus}\n"
+        f"#SBATCH --cpus-per-task={phase['cpus']}\n"
+        f"#SBATCH --mem-per-task={phase['mem']}\n"
         "set -euo pipefail\n"
-        f"exec bash {shlex.quote(str(ROOT / 'jobs/overnight_20261204/entry_4gpu.sh'))} {shlex.join(args)}\n",
+        f"export NGPUS={ngpus}\n"
+        f"exec bash {shlex.quote(str(ROOT / 'jobs/overnight_20261204/entry_ngpu.sh'))} {shlex.join(args)}\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
@@ -129,8 +144,7 @@ def submit_4gpu_job(phase: dict, job: dict) -> str:
     ]
     res = subprocess.run(cmd, env=clean_kube_env(), capture_output=True, text=True, check=True)
     out = (res.stdout + "\n" + res.stderr).strip()
-    log(f"SUBMITTED {arm} (4 GPUs) -> {out}")
-    # Parse job name like `job.batch/slurm-profile-slurm-xxxxx created`
+    log(f"SUBMITTED {arm} ({ngpus} GPU, bs={phase['per_gpu_bs']}) -> {out.splitlines()[0]}")
     for tok in out.split():
         if tok.startswith("job.batch/"):
             return tok.split("/", 1)[1]
@@ -160,8 +174,8 @@ def write_summary_md() -> None:
     for ph in PHASES:
         lines.append(f"## {ph['title']}")
         lines.append("")
-        lines.append("| Arm | Status | Step | Best K | Val x0-MSE | Val v-MSE |")
-        lines.append("| :--- | :--- | ---: | ---: | ---: | ---: |")
+        lines.append("| Arm | Scale | Status | Step | Best K | Val x0-MSE | Val v-MSE |")
+        lines.append("| :--- | :---: | :--- | ---: | ---: | ---: | ---: |")
         for j in ph["jobs"]:
             rdir = run_dir(RUNS_ROOT, CAMPAIGN, ph["id"], j["arm"], 42)
             m = read_json(rdir / "run_manifest.json", {})
@@ -177,14 +191,14 @@ def write_summary_md() -> None:
                     best_k = str(best.get("K", "-"))
                     best_x0 = f"{best['metrics']['val_x0_mse']:.5f}"
                     best_v = f"{best['metrics']['val_v_mse']:.5f}"
-            lines.append(f"| `{j['arm']}` | `{st}` | {step_s} | {best_k} | {best_x0} | {best_v} |")
+            lines.append(f"| `{j['arm']}` | {j.get('scale', 'S')} | `{st}` | {step_s} | {best_k} | {best_x0} | {best_v} |")
         lines.append("")
     out_md = RUNS_ROOT / CAMPAIGN / "OVERNIGHT_SUMMARY.md"
     out_md.parent.mkdir(parents=True, exist_ok=True)
     out_md.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def sync_and_publish(phase_id: str) -> None:
+def sync_and_publish(tag: str) -> None:
     write_summary_md()
     try:
         res = publish_results(
@@ -195,23 +209,24 @@ def sync_and_publish(phase_id: str) -> None:
             hf_mode="milestones",
             dry_run=False,
         )
-        log(f"PUBLISHED after {phase_id}: collected={res['collected_runs']} dashboard_runs={res['dashboard_runs']} hf_uploaded={len(res['hf_sync'].get('uploaded', []))}")
+        log(f"PUBLISHED [{tag}]: collected={res['collected_runs']} dashboard_runs={res['dashboard_runs']} hf_uploaded={len(res['hf_sync'].get('uploaded', []))}")
     except Exception as e:
-        log(f"WARN publish_results error after {phase_id}: {type(e).__name__}: {e}")
+        log(f"WARN publish_results error [{tag}]: {type(e).__name__}: {e}")
 
 
 def main() -> None:
-    log(f"Starting overnight 16-GPU orchestrator ({CAMPAIGN}), hard cutoff at {CUTOFF_CST.isoformat()}")
+    log(f"Starting high-util 16-GPU orchestrator ({CAMPAIGN}), hard cutoff at {CUTOFF_CST.isoformat()}")
     active_kjobs: list[str] = []
 
     for phase in PHASES:
         if now_cst() >= CUTOFF_CST:
-            log("Cutoff reached before starting next phase; stopping cleanly.")
+            log("Cutoff reached before next phase; stopping cleanly.")
             break
 
         log(f"=== STARTING {phase['title']} ===")
         phase_jobs = phase["jobs"]
         submitted_map: dict[str, str] = {}
+        last_completed_count = 0
 
         for j in phase_jobs:
             rdir = run_dir(RUNS_ROOT, CAMPAIGN, phase["id"], j["arm"], 42)
@@ -219,12 +234,11 @@ def main() -> None:
             if prev.get("status") == "completed":
                 log(f"SKIP {j['arm']} (already completed)")
                 continue
-            jn = submit_4gpu_job(phase, j)
+            jn = submit_job(phase, j)
             if jn:
                 submitted_map[j["arm"]] = jn
                 active_kjobs.append(jn)
 
-        # Poll until all 4 jobs in this phase reach completed/failed OR cutoff hits
         while True:
             statuses = {}
             for j in phase_jobs:
@@ -242,22 +256,30 @@ def main() -> None:
                     if chk.returncode == 0 and chk.stdout.strip().isdigit() and int(chk.stdout.strip()) > 0:
                         st = "failed"
                 statuses[j["arm"]] = st
-            log(f"[{phase['id']}] statuses={statuses}")
+
+            comp_cnt = sum(1 for s in statuses.values() if s == "completed")
+            fail_cnt = sum(1 for s in statuses.values() if s == "failed")
+            run_cnt = sum(1 for s in statuses.values() if s == "running")
+            log(f"[{phase['id']}] running={run_cnt} completed={comp_cnt}/{len(phase_jobs)} failed={fail_cnt}")
+
+            if comp_cnt > last_completed_count:
+                last_completed_count = comp_cnt
+                sync_and_publish(f"{phase['id']}_{comp_cnt}done")
 
             if all(s in {"completed", "failed"} for s in statuses.values()):
-                log(f"=== FINISHED {phase['id']}: {statuses} ===")
-                sync_and_publish(phase["id"])
+                log(f"=== FINISHED {phase['id']}: completed={comp_cnt}, failed={fail_cnt} ===")
+                sync_and_publish(f"{phase['id']}_final")
                 break
 
             if now_cst() >= CUTOFF_CST:
-                log("HARD CUTOFF 07:45 CST REACHED! Stopping active overnight jobs and publishing partial results.")
+                log("HARD CUTOFF 07:45 CST REACHED! Releasing all overnight jobs and publishing.")
                 delete_kjobs(active_kjobs)
                 sync_and_publish(f"{phase['id']}_cutoff")
                 return
 
             time.sleep(60)
 
-    log("ALL OVERNIGHT PHASES COMPLETE!")
+    log("ALL OVERNIGHT WAVES COMPLETE!")
     sync_and_publish("final")
 
 

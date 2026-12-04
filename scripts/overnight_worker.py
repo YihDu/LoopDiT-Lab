@@ -44,13 +44,21 @@ def main() -> None:
     p.add_argument("--grad-accum", type=int, default=1)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--modern", action="store_true", help="Apply Modern SiT primitives (RMSNorm, SwiGLU, 2D-RoPE, QK-Norm)")
+    p.add_argument("--scale", choices=["S", "B"], default="S", help="Model scale (S=384d, B=768d/640d)")
     a = p.parse_args()
+
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
+    torch.backends.cudnn.benchmark = True
 
     milestones = sorted({int(x.strip()) for x in a.milestones.split(",") if x.strip()})
     entries = compile_experiment_registry(a.base_config, ROOT / "configs/experiment_atlas.yaml", require_resolved_assets=False)
     cfg = copy.deepcopy(next(e["train_config"] for e in entries if e["id"] == a.atlas_arm))
     if a.modern:
         cfg["model"].update(norm="rmsnorm", ffn="swiglu", pos_embed="rope_2d", qk_norm=True)
+    if a.scale == "B":
+        width = 640 if a.atlas_arm == "BASE-TALL-D12" else 768
+        cfg["model"].update(size="B", hidden_size=width, final_hidden_size=width, num_heads=10 if width == 640 else 12)
 
     rank = int(os.environ.get("RANK", "0"))
     world = int(os.environ.get("WORLD_SIZE", "1"))
