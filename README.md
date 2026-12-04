@@ -8,6 +8,11 @@
 [![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
 
+<br />
+<br />
+
+<img src="docs/assets/loopdit_architecture.svg" alt="Looped DiT Dual-Axis Architecture (Timestep × Block Depth) and Shared-Core Block Anatomy" width="100%" />
+
 </div>
 
 ---
