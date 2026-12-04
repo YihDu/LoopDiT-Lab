@@ -30,11 +30,12 @@ def make_linear_flow_batch(
 ) -> LinearFlowBatch:
     """Construct x_t = (1 - t) * x0 + t * eps and velocity target v = eps - x0."""
     bsz = x0.shape[0]
+    gen_dev = generator.device if generator is not None else x0.device
     if noise_time is None:
         if time_sampling == "uniform":
-            t = torch.rand((bsz,), device=x0.device, dtype=x0.dtype, generator=generator)
+            t = torch.rand((bsz,), device=gen_dev, dtype=torch.float32, generator=generator).to(device=x0.device, dtype=x0.dtype)
         elif time_sampling == "lognormal":
-            rnd = torch.randn((bsz,), device=x0.device, dtype=x0.dtype, generator=generator)
+            rnd = torch.randn((bsz,), device=gen_dev, dtype=torch.float32, generator=generator).to(device=x0.device, dtype=x0.dtype)
             sigma = rnd.exp()
             t = sigma / (1.0 + sigma)
         else:
@@ -43,7 +44,7 @@ def make_linear_flow_batch(
         t = noise_time.to(device=x0.device, dtype=x0.dtype).reshape(bsz)
 
     if noise is None:
-        eps = torch.randn(x0.shape, device=x0.device, dtype=x0.dtype, generator=generator)
+        eps = torch.randn(x0.shape, device=gen_dev, dtype=torch.float32, generator=generator).to(device=x0.device, dtype=x0.dtype)
     else:
         eps = noise.to(device=x0.device, dtype=x0.dtype)
 
