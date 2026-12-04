@@ -848,6 +848,7 @@
         preset: rec.preset || ev.preset,
         k: rec.K,
         fid: rec.metrics?.fid,
+        x0: rec.metrics?.val_x0_mse,
         sfid: rec.metrics?.sfid,
       }))
     );
@@ -857,12 +858,15 @@
     if (!evalRows.length) return header;
     const rowsTxt = evalRows
       .slice(-6)
-      .map(
-        (r) =>
-          `<span class="inline-code">step ${r.step} · ${escapeHtml(r.preset)} · K=${r.k} → FID ${
-            r.fid != null ? Number(r.fid).toFixed(2) : "—"
-          }</span>`
-      )
+      .map((r) => {
+        const scoreStr =
+          r.fid != null
+            ? `FID ${Number(r.fid).toFixed(2)}`
+            : r.x0 != null
+            ? `x₀-MSE ${Number(r.x0).toFixed(4)}`
+            : "—";
+        return `<span class="inline-code">step ${r.step} · ${escapeHtml(r.preset)} · K=${r.k} → ${scoreStr}</span>`;
+      })
       .join(" ");
     return `${header}<div class="delta-list" style="margin-top:8px">${rowsTxt}</div>`;
   }
@@ -1514,10 +1518,10 @@
       });
       state.runsByArm = {};
       (data.runs || []).forEach((r) => {
-        const key = r.arm_id || r.config_id;
-        if (!key) return;
-        if (!state.runsByArm[key]) state.runsByArm[key] = [];
-        state.runsByArm[key].push(r);
+        for (const key of new Set([r.arm_id, r.atlas_arm, r.config_id].filter(Boolean))) {
+          if (!state.runsByArm[key]) state.runsByArm[key] = [];
+          state.runsByArm[key].push(r);
+        }
       });
 
       renderSchematicReadout();
