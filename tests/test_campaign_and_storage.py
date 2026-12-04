@@ -9,6 +9,7 @@ import pytest
 import yaml
 from loopdit.storage.layout import *
 from scripts.compile_atlas import compile_atlas
+from scripts.publish_results import publish_results
 from scripts.run_wave import load_campaign, plan_wave, approve_gate, check_gate, submit_slot, ROOT
 from scripts.collect_results import collect_results
 from scripts.sync_hf import selected_files, sync
@@ -120,6 +121,36 @@ def test_aggregation_and_export(tmp_path):
     assert '12.3' in csv_txt and '18.7' in csv_txt
     assert read_jsonl(tmp_path/'studies/index.jsonl')[0]['study_id']==cfg['campaign_id']
     assert check_gate(tmp_path,cfg['campaign_id'],wave['id'])['status']=='pending'
+
+
+def test_publish_results_end_to_end_pipeline(tmp_path):
+    cfg, wave, job, run = fixture_run(tmp_path)
+    (run / 'train_metrics.jsonl').write_text('{"step":100000,"loss_total":0.21}\n')
+    ev = eval_dir(run, 'unguided_ode50', 100000)
+    atomic_json(
+        ev / 'eval_summary.json',
+        build_eval_summary('unguided_ode50', 100000, [{'K': 1, 'preset': 'unguided_ode50', 'metrics': {'status': 'evaluated', 'fid': 9.8}}]),
+    )
+    api = Mock()
+    api.repo_info.return_value = SimpleNamespace(private=True)
+    site_out = tmp_path / 'dashboard.json'
+    studies_out = tmp_path / 'studies'
+    res = publish_results(
+        runs_root=tmp_path,
+        campaign=cfg['campaign_id'],
+        repo_root=ROOT,
+        studies_dir=studies_out,
+        site_output=site_out,
+        hf_repo='YihDu/LoopDiT-Lab-runs',
+        hf_mode='metadata',
+        dry_run=False,
+        hf_api=api,
+    )
+    assert res['collected_runs'] == 1
+    assert res['hf_repo'] == 'YihDu/LoopDiT-Lab-runs'
+    api.create_repo.assert_called_once_with(repo_id='YihDu/LoopDiT-Lab-runs', repo_type='model', private=True, exist_ok=True)
+    assert site_out.is_file()
+    assert read_jsonl(studies_out / cfg['campaign_id'] / 'runs.jsonl')[0]['arm_id'] == job['arm_id']
 
 def test_sync_private_incremental_and_modes(tmp_path):
     cfg,wave,job,run=fixture_run(tmp_path)

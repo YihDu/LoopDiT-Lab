@@ -135,6 +135,7 @@
     data: null,
     armsById: {},
     questionsById: {},
+    runsByArm: {},
     view: "overview",
     archMode: "loop", // "dense" | "loop"
     archK: 2, // 1 | 2 | 3 | 4 | "adaptive"
@@ -834,6 +835,38 @@
     return "BASE-D12";
   }
 
+  function renderRunResultSlot(arm, depths) {
+    const runs = state.runsByArm[arm.id] || [];
+    if (!runs.length) {
+      return `待上卡实测 · 完成后自动按测试深度 K ∈ {${escapeHtml(depths)}} 汇总 FID-50K、x₀-MSE 与吞吐曲线。`;
+    }
+    const latest = runs[runs.length - 1];
+    const lm = latest.last_metrics || {};
+    const evalRows = (latest.evaluations || []).flatMap((ev) =>
+      (ev.records || []).map((rec) => ({
+        step: ev.checkpoint_step,
+        preset: rec.preset || ev.preset,
+        k: rec.K,
+        fid: rec.metrics?.fid,
+        sfid: rec.metrics?.sfid,
+      }))
+    );
+    const header = `状态：<strong>${escapeHtml(latest.status || "recorded")}</strong>${
+      lm.step != null ? ` ｜ 最新步数 <span class="inline-code">${lm.step}</span>` : ""
+    }${lm.loss_total != null ? ` ｜ Loss <span class="inline-code">${Number(lm.loss_total).toFixed(4)}</span>` : ""}`;
+    if (!evalRows.length) return header;
+    const rowsTxt = evalRows
+      .slice(-6)
+      .map(
+        (r) =>
+          `<span class="inline-code">step ${r.step} · ${escapeHtml(r.preset)} · K=${r.k} → FID ${
+            r.fid != null ? Number(r.fid).toFixed(2) : "—"
+          }</span>`
+      )
+      .join(" ");
+    return `${header}<div class="delta-list" style="margin-top:8px">${rowsTxt}</div>`;
+  }
+
   function renderQuestionArticle() {
     const stage = document.getElementById("question-detail-stage");
     const q = state.questionsById[state.activeQuestion];
@@ -880,7 +913,7 @@
                   <div class="delta-list" style="margin-bottom:12px">${formatDeltaBadges(arm)}</div>
                   <h4>实验结果记录</h4>
                   <div class="result-slot">
-                    待上卡实测 · 完成后自动按测试深度 K ∈ {${escapeHtml(depths)}} 汇总 FID-50K、x₀-MSE 与吞吐曲线。
+                    ${renderRunResultSlot(arm, depths)}
                   </div>
                 </div>
                 <div class="arm-metrics-box">
@@ -1478,6 +1511,13 @@
       });
       (data.atlas?.questions || []).forEach((q) => {
         state.questionsById[q.id] = q;
+      });
+      state.runsByArm = {};
+      (data.runs || []).forEach((r) => {
+        const key = r.arm_id || r.config_id;
+        if (!key) return;
+        if (!state.runsByArm[key]) state.runsByArm[key] = [];
+        state.runsByArm[key].push(r);
       });
 
       renderSchematicReadout();
